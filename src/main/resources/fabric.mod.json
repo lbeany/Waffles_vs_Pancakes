@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "ahtracker",
+  "version": "${version}",
+  "name": "AH Tracker",
+  "description": "Read-only auction house price tracker for Donut SMP. Logs prices from /ah screens you open, highlights deals, shows price stats in tooltips, a flip calculator and a session earnings HUD. Never clicks, buys or sends packets.",
+  "authors": ["You"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/ahtracker/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.ahtracker.AhTrackerClient"],
+    "modmenu": ["dev.ahtracker.compat.ModMenuIntegration"]
+  },
+  "mixins": ["ahtracker.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "cloth-config": "*"
+  }
+}
