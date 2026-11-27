@@ -10,6 +10,11 @@ buys, never runs commands, and never sends packets.
 
 *(Screenshots come from a real 26.3 client running test data.)*
 
+## Download
+
+**Ready-made mod:** [`release/ah-tracker-1.0.0.jar`](release/ah-tracker-1.0.0.jar). Open it and click the
+**Download raw file** button (the download arrow). Put it in `.minecraft/mods` together with Fabric API for 26.3.
+
 ## Versions
 
 | Thing | Version |
