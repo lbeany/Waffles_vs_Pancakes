@@ -1,0 +1,126 @@
+package dev.redstonefps.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import dev.redstonefps.core.Log;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+/**
+ * All settings, stored as JSON in {@code config/redstonefps.json}.
+ *
+ * <p>Every feature has its own nested section with an {@code enabled} toggle plus its limits.
+ * Values are clamped in {@link #sanitize()} so a hand-edited file can never put a feature into a
+ * nonsensical state (e.g. a negative interval).
+ *
+ * <p>The instance is swapped atomically on load/save; hot-path code calls {@link #get()} and
+ * reads plain fields.
+ */
+public final class RfConfig {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static volatile RfConfig instance = new RfConfig();
+
+    // ---- global ------------------------------------------------------------------------------
+
+    /** Master switch. Flipped by the A/B keybind. When off, every feature falls through to vanilla. */
+    public boolean enabled = true;
+
+    /** Show the "Redstone FPS" section on the F3 screen. */
+    public boolean debugOverlay = true;
+
+    // ---- #1 chunk section rebuild throttling -------------------------------------------------
+
+    public Chunk chunk = new Chunk();
+
+    public static final class Chunk {
+        public boolean enabled = true;
+        /** A section touched only by redstone state changes is rebuilt at most once per this many ms. */
+        public int minIntervalMs = 150;
+        /** Off-screen sections wait {@code minIntervalMs * offscreenMultiplier}. 1 = no extra delay. */
+        public int offscreenMultiplier = 4;
+        /** Upper bound on deferred rebuilds released per frame (nearest / in view first). */
+        public int maxFlushPerFrame = 64;
+        /** Sections within this many sections of the camera always count as "in view". */
+        public int nearRadiusSections = 1;
+    }
+
+    // ---- #4 redstone dust particles ----------------------------------------------------------
+
+    public Dust dust = new Dust();
+
+    public static final class Dust {
+        /** Master toggle for this feature (limits apply only when true). */
+        public boolean enabled = true;
+        /** When true, redstone dust spawns no particles at all. */
+        public boolean disableCompletely = false;
+        /** Percent of vanilla dust particles that are kept (100 = vanilla). */
+        public int spawnChancePercent = 50;
+        /** Hard cap on dust particles spawned per client tick (0 = no cap). */
+        public int maxPerTick = 100;
+    }
+
+    // ---- lifecycle ---------------------------------------------------------------------------
+
+    public static RfConfig get() {
+        return instance;
+    }
+
+    private static Path path() {
+        return FabricLoader.getInstance().getConfigDir().resolve("redstonefps.json");
+    }
+
+    public static void load() {
+        Path p = path();
+        RfConfig loaded = null;
+        if (Files.exists(p)) {
+            try (Reader r = Files.newBufferedReader(p)) {
+                loaded = GSON.fromJson(r, RfConfig.class);
+            } catch (Exception e) {
+                Log.LOGGER.warn("[Redstone FPS] Could not read {}, using defaults: {}", p, e.toString());
+            }
+        }
+        if (loaded == null) loaded = new RfConfig();
+        loaded.sanitize();
+        instance = loaded;
+        save();
+    }
+
+    public static void save() {
+        RfConfig cfg = instance;
+        cfg.sanitize();
+        Path p = path();
+        try {
+            Files.createDirectories(p.getParent());
+            Path tmp = p.resolveSibling(p.getFileName() + ".tmp");
+            try (Writer w = Files.newBufferedWriter(tmp)) {
+                GSON.toJson(cfg, w);
+            }
+            Files.move(tmp, p, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            Log.LOGGER.warn("[Redstone FPS] Could not save {}: {}", p, e.toString());
+        }
+    }
+
+    /** Clamp everything into the ranges the config screen offers. Also fills sections missing from old files. */
+    public void sanitize() {
+        if (chunk == null) chunk = new Chunk();
+        chunk.minIntervalMs = clamp(chunk.minIntervalMs, 0, 1000);
+        chunk.offscreenMultiplier = clamp(chunk.offscreenMultiplier, 1, 10);
+        chunk.maxFlushPerFrame = clamp(chunk.maxFlushPerFrame, 1, 1024);
+        chunk.nearRadiusSections = clamp(chunk.nearRadiusSections, 0, 4);
+
+        if (dust == null) dust = new Dust();
+        dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);
+        dust.maxPerTick = clamp(dust.maxPerTick, 0, 2000);
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+}

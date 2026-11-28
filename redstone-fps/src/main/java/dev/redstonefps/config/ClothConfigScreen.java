@@ -1,0 +1,80 @@
+package dev.redstonefps.config;
+
+import me.shedaniel.clothconfig2.api.ConfigBuilder;
+import me.shedaniel.clothconfig2.api.ConfigCategory;
+import me.shedaniel.clothconfig2.api.ConfigEntryBuilder;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Config screen built with Cloth Config. Only class-loaded when Cloth Config is installed
+ * (see {@code compat.ModMenuIntegration}). One category per feature: an on/off toggle plus a
+ * slider for each limit. Changes take effect immediately on Save; no restart needed.
+ */
+public final class ClothConfigScreen {
+    private ClothConfigScreen() {
+    }
+
+    public static Screen create(Screen parent) {
+        RfConfig cfg = RfConfig.get();
+        RfConfig defaults = new RfConfig();
+
+        ConfigBuilder builder = ConfigBuilder.create()
+                .setParentScreen(parent)
+                .setTitle(t("title"))
+                .setSavingRunnable(RfConfig::save);
+        ConfigEntryBuilder e = builder.entryBuilder();
+
+        // ---- General ----
+        ConfigCategory general = builder.getOrCreateCategory(t("category.general"));
+        general.addEntry(e.startBooleanToggle(t("enabled"), cfg.enabled)
+                .setDefaultValue(defaults.enabled).setTooltip(t("enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.enabled = v).build());
+        general.addEntry(e.startBooleanToggle(t("debugOverlay"), cfg.debugOverlay)
+                .setDefaultValue(defaults.debugOverlay).setTooltip(t("debugOverlay.tooltip"))
+                .setSaveConsumer(v -> cfg.debugOverlay = v).build());
+
+        // ---- #1 Chunk rebuild throttling ----
+        ConfigCategory chunk = builder.getOrCreateCategory(t("category.chunk"));
+        chunk.addEntry(e.startBooleanToggle(t("chunk.enabled"), cfg.chunk.enabled)
+                .setDefaultValue(defaults.chunk.enabled).setTooltip(t("chunk.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.chunk.enabled = v).build());
+        chunk.addEntry(e.startIntSlider(t("chunk.minIntervalMs"), cfg.chunk.minIntervalMs, 0, 500)
+                .setDefaultValue(defaults.chunk.minIntervalMs).setTooltip(t("chunk.minIntervalMs.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " ms"))
+                .setSaveConsumer(v -> cfg.chunk.minIntervalMs = v).build());
+        chunk.addEntry(e.startIntSlider(t("chunk.offscreenMultiplier"), cfg.chunk.offscreenMultiplier, 1, 10)
+                .setDefaultValue(defaults.chunk.offscreenMultiplier).setTooltip(t("chunk.offscreenMultiplier.tooltip"))
+                .setTextGetter(v -> Component.literal("x" + v))
+                .setSaveConsumer(v -> cfg.chunk.offscreenMultiplier = v).build());
+        chunk.addEntry(e.startIntSlider(t("chunk.maxFlushPerFrame"), cfg.chunk.maxFlushPerFrame, 1, 512)
+                .setDefaultValue(defaults.chunk.maxFlushPerFrame).setTooltip(t("chunk.maxFlushPerFrame.tooltip"))
+                .setSaveConsumer(v -> cfg.chunk.maxFlushPerFrame = v).build());
+        chunk.addEntry(e.startIntSlider(t("chunk.nearRadiusSections"), cfg.chunk.nearRadiusSections, 0, 4)
+                .setDefaultValue(defaults.chunk.nearRadiusSections).setTooltip(t("chunk.nearRadiusSections.tooltip"))
+                .setSaveConsumer(v -> cfg.chunk.nearRadiusSections = v).build());
+
+        // ---- #4 Redstone dust particles ----
+        ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
+        dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)
+                .setDefaultValue(defaults.dust.enabled).setTooltip(t("dust.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.dust.enabled = v).build());
+        dust.addEntry(e.startBooleanToggle(t("dust.disableCompletely"), cfg.dust.disableCompletely)
+                .setDefaultValue(defaults.dust.disableCompletely).setTooltip(t("dust.disableCompletely.tooltip"))
+                .setSaveConsumer(v -> cfg.dust.disableCompletely = v).build());
+        dust.addEntry(e.startIntSlider(t("dust.spawnChancePercent"), cfg.dust.spawnChancePercent, 0, 100)
+                .setDefaultValue(defaults.dust.spawnChancePercent).setTooltip(t("dust.spawnChancePercent.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " %"))
+                .setSaveConsumer(v -> cfg.dust.spawnChancePercent = v).build());
+        dust.addEntry(e.startIntSlider(t("dust.maxPerTick"), cfg.dust.maxPerTick, 0, 1000)
+                .setDefaultValue(defaults.dust.maxPerTick).setTooltip(t("dust.maxPerTick.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.dust.maxPerTick = v).build());
+
+        return builder.build();
+    }
+
+    private static Component t(String key) {
+        return Component.translatable("redstonefps.config." + key);
+    }
+}

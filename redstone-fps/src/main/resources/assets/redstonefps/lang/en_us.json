@@ -1,0 +1,36 @@
+{
+  "key.redstonefps.toggle": "Toggle Redstone FPS (A/B test)",
+  "key.category.redstonefps.main": "Redstone FPS",
+  "redstonefps.toggle.on": "Redstone FPS: ON",
+  "redstonefps.toggle.off": "Redstone FPS: OFF (vanilla behaviour)",
+
+  "redstonefps.config.title": "Redstone FPS",
+  "redstonefps.config.unlimited": "Unlimited",
+  "redstonefps.config.category.general": "General",
+  "redstonefps.config.enabled": "Mod enabled",
+  "redstonefps.config.enabled.tooltip": "Master switch. Off = every feature behaves like vanilla.\nAlso bound to a key (default ]) for quick A/B tests.",
+  "redstonefps.config.debugOverlay": "Show F3 statistics",
+  "redstonefps.config.debugOverlay.tooltip": "Adds a 'Redstone FPS' section to the F3 screen with per-second counters.",
+
+  "redstonefps.config.category.chunk": "#1 Chunk rebuilds",
+  "redstonefps.config.chunk.enabled": "Throttle redstone chunk rebuilds",
+  "redstonefps.config.chunk.enabled.tooltip": "Sections that only change because of redstone signals (dust power, repeaters,\ncomparators, observers, lamps, torches...) are rebuilt at most once per interval.\nThe final state is always shown. Player actions are never delayed.",
+  "redstonefps.config.chunk.minIntervalMs": "Min. rebuild interval",
+  "redstonefps.config.chunk.minIntervalMs.tooltip": "A redstone-only section is rebuilt at most this often.\n50-250 ms is a good range; 0 disables throttling.",
+  "redstonefps.config.chunk.offscreenMultiplier": "Off-screen delay multiplier",
+  "redstonefps.config.chunk.offscreenMultiplier.tooltip": "Sections outside the view wait interval x this.",
+  "redstonefps.config.chunk.maxFlushPerFrame": "Max deferred rebuilds per frame",
+  "redstonefps.config.chunk.maxFlushPerFrame.tooltip": "Spreads released rebuilds over frames, nearest and visible first.",
+  "redstonefps.config.chunk.nearRadiusSections": "Always-near radius (sections)",
+  "redstonefps.config.chunk.nearRadiusSections.tooltip": "Sections this close to the camera always count as visible.",
+
+  "redstonefps.config.category.dust": "#4 Dust particles",
+  "redstonefps.config.dust.enabled": "Limit redstone dust particles",
+  "redstonefps.config.dust.enabled.tooltip": "Off = vanilla dust particles.",
+  "redstonefps.config.dust.disableCompletely": "Disable dust particles completely",
+  "redstonefps.config.dust.disableCompletely.tooltip": "Powered dust spawns no particles at all.",
+  "redstonefps.config.dust.spawnChancePercent": "Spawn chance",
+  "redstonefps.config.dust.spawnChancePercent.tooltip": "Percent of vanilla dust particles that are kept.",
+  "redstonefps.config.dust.maxPerTick": "Max dust particles per tick",
+  "redstonefps.config.dust.maxPerTick.tooltip": "Hard cap per client tick (20 ticks per second). 0 = no cap."
+}

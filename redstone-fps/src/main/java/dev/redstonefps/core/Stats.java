@@ -1,0 +1,87 @@
+package dev.redstonefps.core;
+
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+
+/**
+ * Counters for the F3 overlay, reported as "per second".
+ *
+ * <p>All increments happen on the client (render) thread, so plain longs are enough. Every
+ * second {@link #roll(long)} copies the running counters into the {@code last*} snapshot that the
+ * overlay displays and resets them.
+ */
+public final class Stats {
+    public enum Counter {
+        /** Every section-dirty mark through LevelExtractor (vanilla, light, ours). Repeats included. */
+        SECTION_DIRTY_TOTAL,
+        /**
+         * Distinct sections marked dirty per frame, summed. The renderer compiles a dirty section
+         * once no matter how often it was marked, so this is close to the real mesh rebuild count.
+         */
+        SECTION_REBUILDS,
+        /** Section rebuilds we let through immediately for a redstone change (interval already elapsed). */
+        REDSTONE_REBUILD_IMMEDIATE,
+        /** Redstone-driven section updates we held back and merged into a later rebuild. */
+        REDSTONE_REBUILD_THROTTLED,
+        /** Deferred rebuilds we released later (the coalesced result of the throttled ones). */
+        REDSTONE_REBUILD_FLUSHED,
+        /** Dust particles we did not spawn. */
+        DUST_SUPPRESSED,
+        /** Dust particles we let through. */
+        DUST_SPAWNED
+    }
+
+    private static final Counter[] COUNTERS = Counter.values();
+    private static final long[] running = new long[COUNTERS.length];
+    private static final long[] lastSecond = new long[COUNTERS.length];
+    private static long windowStartNanos = System.nanoTime();
+    private static final LongOpenHashSet dirtyThisFrame = new LongOpenHashSet();
+
+    private Stats() {
+    }
+
+    public static void inc(Counter c) {
+        running[c.ordinal()]++;
+    }
+
+    public static void add(Counter c, long n) {
+        running[c.ordinal()] += n;
+    }
+
+    /** A section was marked dirty (any source). */
+    public static void sectionDirty(long sectionKey) {
+        running[Counter.SECTION_DIRTY_TOTAL.ordinal()]++;
+        dirtyThisFrame.add(sectionKey);
+    }
+
+    /**
+     * A section will be rebuilt this frame, seen from a path where we cannot (or must not) count it
+     * as a "dirty mark". Only affects the distinct-per-frame count, so double reporting is harmless.
+     */
+    public static void sectionTouched(long sectionKey) {
+        dirtyThisFrame.add(sectionKey);
+    }
+
+    /** Frame boundary: count each section dirtied during the last frame once. */
+    public static void endFrame() {
+        running[Counter.SECTION_REBUILDS.ordinal()] += dirtyThisFrame.size();
+        dirtyThisFrame.clear();
+    }
+
+    /** Value over the last full second. */
+    public static long perSecond(Counter c) {
+        return lastSecond[c.ordinal()];
+    }
+
+    /** Call once per frame; rolls the window when a second has passed. */
+    public static void roll(long nowNanos) {
+        long elapsed = nowNanos - windowStartNanos;
+        if (elapsed < 1_000_000_000L) return;
+        // Normalise to exactly one second in case a frame hitch made the window longer.
+        double scale = 1_000_000_000.0 / elapsed;
+        for (int i = 0; i < running.length; i++) {
+            lastSecond[i] = Math.round(running[i] * scale);
+            running[i] = 0;
+        }
+        windowStartNanos = nowNanos;
+    }
+}

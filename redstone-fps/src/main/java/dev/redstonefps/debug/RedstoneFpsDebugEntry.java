@@ -1,0 +1,92 @@
+package dev.redstonefps.debug;
+
+import dev.redstonefps.RedstoneFpsClient;
+import dev.redstonefps.chunk.ChunkRebuildThrottle;
+import dev.redstonefps.config.RfConfig;
+import dev.redstonefps.core.Feature;
+import dev.redstonefps.core.Log;
+import dev.redstonefps.core.Stats;
+import dev.redstonefps.core.Stats.Counter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugEntryCategory;
+import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
+import net.minecraft.client.gui.components.debug.DebugScreenEntries;
+import net.minecraft.client.gui.components.debug.DebugScreenEntry;
+import net.minecraft.client.gui.components.debug.DebugScreenEntryStatus;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The "Redstone FPS" section of the F3 screen.
+ *
+ * <p>Uses vanilla's debug entry registry (26.x), so it also appears in the F3 "Debug Options"
+ * screen where it can be pinned or hidden like any vanilla entry. The config option
+ * {@code debugOverlay} switches it between "shown in F3" and "never".
+ */
+public final class RedstoneFpsDebugEntry implements DebugScreenEntry {
+    public static final Identifier ID = Identifier.fromNamespaceAndPath(RedstoneFpsClient.MOD_ID, "stats");
+    private static final Identifier GROUP = ID;
+    /** Last value of {@code debugOverlay} we pushed into vanilla's entry list; null = not yet. */
+    private static Boolean appliedVisibility;
+
+    public static void register() {
+        try {
+            DebugScreenEntries.register(ID, new RedstoneFpsDebugEntry());
+        } catch (Throwable t) {
+            Log.LOGGER.warn("[Redstone FPS] Could not register the F3 entry: {}", t.toString());
+        }
+    }
+
+    /** Keep vanilla's per-entry status in sync with our config toggle (checked once per tick). */
+    public static void syncVisibility(Minecraft mc) {
+        boolean want = RfConfig.get().debugOverlay;
+        if (appliedVisibility != null && appliedVisibility == want) return;
+        try {
+            if (mc.debugEntries == null) return;
+            mc.debugEntries.setStatus(ID, want ? DebugScreenEntryStatus.IN_OVERLAY : DebugScreenEntryStatus.NEVER);
+            appliedVisibility = want;
+        } catch (Throwable t) {
+            appliedVisibility = want; // do not retry every tick
+            Log.LOGGER.warn("[Redstone FPS] Could not toggle the F3 entry: {}", t.toString());
+        }
+    }
+
+    @Override
+    public void display(DebugScreenDisplayer displayer, Level serverOrClientLevel, LevelChunk clientChunk, LevelChunk serverChunk) {
+        List<String> lines = new ArrayList<>();
+        boolean on = RfConfig.get().enabled;
+        lines.add("Redstone FPS: " + (on ? "ON" : "OFF (A/B)"));
+
+        lines.add(String.format("Section rebuilds/s: %d (%d dirty marks)",
+                Stats.perSecond(Counter.SECTION_REBUILDS),
+                Stats.perSecond(Counter.SECTION_DIRTY_TOTAL)));
+        lines.add(String.format("Redstone sections/s: %d now, %d throttled, %d released, %d pending",
+                Stats.perSecond(Counter.REDSTONE_REBUILD_IMMEDIATE),
+                Stats.perSecond(Counter.REDSTONE_REBUILD_THROTTLED),
+                Stats.perSecond(Counter.REDSTONE_REBUILD_FLUSHED),
+                ChunkRebuildThrottle.pendingCount()));
+        lines.add(String.format("Dust particles/s: %d shown, %d suppressed",
+                Stats.perSecond(Counter.DUST_SPAWNED),
+                Stats.perSecond(Counter.DUST_SUPPRESSED)));
+        // Light batching, moving blocks, sounds, item grouping: added with features #2, #3, #5, #6, #7.
+
+        for (Feature f : Feature.values()) {
+            if (!f.healthy()) lines.add("! " + f.displayName + " disabled (mixin failed, see log)");
+        }
+        displayer.addToGroup(GROUP, lines);
+    }
+
+    @Override
+    public boolean isAllowed(boolean reducedDebugInfo) {
+        return true; // only client-side counters, no world info that reduced-debug-info hides
+    }
+
+    @Override
+    public DebugEntryCategory category() {
+        return DebugEntryCategory.RENDERER;
+    }
+}

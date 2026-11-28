@@ -1,0 +1,16 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.redstonefps.mixin",
+  "plugin": "dev.redstonefps.core.RedstoneFpsMixinPlugin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "chunk.ClientLevelMixin",
+    "chunk.LevelExtractorMixin",
+    "debug.LevelExtractorStatsMixin",
+    "particle.RedstoneWireBlockMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "redstonefps-gametest",
+  "version": "1.0.0",
+  "name": "Redstone FPS client gametest",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["dev.redstonefps.gametest.RedstoneFpsClientGameTest"]
+  },
+  "depends": {
+    "redstonefps": "*"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "redstonefps",
+  "version": "${version}",
+  "name": "Redstone FPS",
+  "description": "Client-side only: reduces the FPS cost of redstone contraptions (chunk rebuild throttling, light batching, piston/item/TNT render limits, particle and sound spam limits). Never changes game logic, so it works on any server.",
+  "authors": ["You"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/redstonefps/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.redstonefps.RedstoneFpsClient"],
+    "modmenu": ["dev.redstonefps.compat.ModMenuIntegration"]
+  },
+  "mixins": [
+    {
+      "config": "redstonefps.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "recommends": {
+    "modmenu": "*",
+    "cloth-config": "*"
+  },
+  "suggests": {
+    "sodium": "*"
+  }
+}

@@ -1,0 +1,95 @@
+plugins {
+	// Non-remapping Loom plugin: Minecraft 26.x is unobfuscated (official Mojang names, no mappings).
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'maven-publish'
+}
+
+version = project.version
+group = project.group
+
+base {
+	archivesName = 'redstone-fps'
+}
+
+repositories {
+	maven { name = 'TerraformersMC'; url = 'https://maven.terraformersmc.com/releases/' }
+	maven { name = 'Shedaniel';      url = 'https://maven.shedaniel.me/' }
+	exclusiveContent {
+		forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+		filter { includeGroup 'maven.modrinth' }
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Mod Menu + Cloth Config: compiled against, never bundled. Both are optional at runtime.
+	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
+	compileOnly("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+		exclude group: 'net.fabricmc.fabric-api'
+	}
+	// Available in the dev client (./gradlew runClient) for testing the config screen.
+	localRuntime "com.terraformersmc:modmenu:${project.modmenu_version}"
+	localRuntime("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+		exclude group: 'net.fabricmc.fabric-api'
+	}
+
+	// Compatibility testing: ./gradlew runClient -PwithSodium  /  -PwithIris (Iris + the Sodium it pins)
+	// Works with runClientGameTest too.
+	if (project.hasProperty('withIris')) {
+		localRuntime "maven.modrinth:iris:${project.iris_version}"
+		localRuntime "maven.modrinth:sodium:${project.iris_sodium_version}"
+	} else if (project.hasProperty('withSodium')) {
+		localRuntime "maven.modrinth:sodium:${project.sodium_version}"
+	}
+
+	// Unit tests for the pure-Java throttling/rate-limit logic (./gradlew test)
+	testImplementation platform('org.junit:junit-bom:5.13.4')
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+	useJUnitPlatform()
+}
+
+// In-game client test (./gradlew runClientGameTest): starts a real client, builds a redstone
+// test rig in a fresh world and checks that the throttles engage. Lives in src/gametest.
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "redstonefps-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	def projectName = project.name
+	inputs.property "projectName", projectName
+	from("LICENSE") {
+		rename { "${it}_$projectName" }
+	}
+}
