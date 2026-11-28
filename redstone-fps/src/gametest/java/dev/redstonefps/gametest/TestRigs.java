@@ -71,6 +71,19 @@ final class TestRigs {
             "fill 26 -60 0 35 -60 9 observer[facing=down]",
             "fill 26 -59 0 35 -59 9 piston[facing=up]");
 
+    /**
+     * Rig 1c: toggle spam. 10 note blocks and 10 oak trapdoors, each on its own vertical observer
+     * clock: every note block plays (with a note particle) and every trapdoor opens/closes about 5
+     * times per second. Within 16 blocks of the rigs 1/1b viewpoint, so the sounds are heard there.
+     */
+    static final List<String> TOGGLE_SPAM = List.of(
+            "fill 0 -61 -20 9 -61 -20 observer[facing=up]",
+            "fill 0 -60 -20 9 -60 -20 observer[facing=down]",
+            "fill 0 -59 -20 9 -59 -20 note_block",
+            "fill 0 -61 -18 9 -61 -18 observer[facing=up]",
+            "fill 0 -60 -18 9 -60 -18 observer[facing=down]",
+            "fill 0 -59 -18 9 -59 -18 oak_trapdoor");
+
     /** Rig 4: item spam. 16 droppers fed by a vertical observer clock, each holding 9 item types. */
     static final List<String> ITEM_SPAMMER = List.of(
             "fill 0 -61 -30 15 -61 -30 observer[facing=up]",

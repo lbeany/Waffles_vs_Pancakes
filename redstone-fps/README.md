@@ -20,8 +20,8 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 | 4 | Redstone dust particles | **Done**, tested in game (vanilla + Sodium) |
 | 2 | Light update batching | **Done**, tested in game (vanilla + Sodium), lighting verified against the server |
 | 3 | Piston / moving block rendering | **Done**, tested in game (vanilla + Sodium), nearest-first verified per frame |
-| 5 | Rapid-toggle sound and particle spam | Planned (next) |
-| 6 | Item entity rendering (grouping) | Planned |
+| 5 | Rapid-toggle sound and particle spam | **Done**, tested in game (vanilla + Sodium) |
+| 6 | Item entity rendering (grouping) | Planned (next) |
 | 7 | TNT and slime contraptions | Planned |
 | – | F3 overlay, A/B keybind, config screen, fail-safe mixins | **Done** (grows with each feature) |
 
@@ -133,6 +133,30 @@ Flying machines, piston walls and slime contraptions can put thousands on screen
 - Rendering only: the block entities, the movement itself, collisions and entity pushing are
   untouched.
 
+### #5 Rapid-toggle sound and particle spam
+
+Redstone-driven blocks make a sound, and sometimes particles, every time they toggle. That
+includes doors, trapdoors and fence gates opening/closing, note blocks (plus a note particle),
+pistons, dispensers/droppers (plus smoke), copper bulbs, crafters, bells, and redstone torch
+burnout. On a fast clock that is hundreds of sound instances per second, each needing a sound
+channel and mixing time. Observers are silent; they make the blocks they power spam.
+
+- **Per block position:** at most one toggle sound per `minIntervalMs`. Blocks toggling slower
+  than that are never affected; faster ones play at that rate instead of on every toggle.
+- **Global cap:** at most `maxSoundsPerTick` toggle sounds start per client tick, world-wide.
+- **Particles:** particles spawned *by a block toggle* (while the client processes a block event
+  or level event for that position) are limited to one event's worth per block per
+  `particleMinIntervalMs`. Torch flames, campfire smoke, #4 dust, explosions and all other
+  particles are not touched by this feature.
+- **Which sounds:** `block.*` sounds whose id contains door, fence_gate, note_block, piston,
+  dispenser, copper_bulb, crafter, redstone_torch, comparator, lever, button, pressure_plate,
+  tripwire or bell. Footsteps, mobs, music and so on are never touched.
+- **Hooks:** `ClientLevel.playSound(x, y, z, ...)` (private method all positional world sounds go
+  through), `ClientLevel.doAddParticle` (only inside an event), and the event contexts
+  `ClientPacketListener.handleBlockEvent → ClientLevel.blockEvent` and `ClientLevel.levelEvent →
+  LevelEventHandler.levelEvent`. The events themselves (e.g. a piston starting to move) always run
+  in full; only their sound/particle output is limited.
+
 ### #4 Redstone dust particles
 
 Powered dust spawns particles from `RedstoneWireBlock.animateTick`, a client-only display hook.
@@ -166,6 +190,11 @@ Changes apply instantly.
 | `piston.cullDistance` | `48` | 8–64 | Moving blocks farther than this (blocks) are not drawn. Vanilla's limit is 64 |
 | `piston.simplifyDistance` | `24` | 0–64 (0 = never) | Beyond this, moving blocks are drawn at their final position |
 | `piston.snapAnimation` | `false` | | Skip the extend/retract animation everywhere |
+| `sound.enabled` | `true` | | Feature #5 on/off |
+| `sound.minIntervalMs` | `250` | 0–1000 (file: ≤2000) | One toggle sound per block position per interval |
+| `sound.maxSoundsPerTick` | `16` | 0–128 (file: ≤256; 0 = no cap) | Toggle sounds started per client tick, world-wide |
+| `sound.limitParticles` | `true` | | Also limit particles spawned by block toggles |
+| `sound.particleMinIntervalMs` | `250` | 0–1000 (file: ≤2000) | Toggle particles per block position per interval |
 | `dust.enabled` | `true` | | Feature #4 on/off (off = vanilla particles) |
 | `dust.disableCompletely` | `false` | | No dust particles at all |
 | `dust.spawnChancePercent` | `50` | 0–100 | Percent of dust particles kept |
@@ -179,6 +208,8 @@ Changes apply instantly.
   - `Light sources/s`: toggles → light checks actually computed (now + released later), batched, pending
   - `Light section changes/s`: sections whose light changed, and how many rebuilds were throttled
   - `Moving block draws/s`: drawn (and in the last frame), culled by distance, dropped by the cap, snapped
+  - `Toggle sounds/s`: requested, muted by the per-block limit, muted by the per-tick cap; toggle
+    particles shown / suppressed
   - `Dust particles/s`: shown / suppressed
   - a warning line for any feature disabled by the fail-safe
 
@@ -217,11 +248,13 @@ redstone-fps/
 │   ├── chunk/      #1 ChunkRebuildThrottle
 │   ├── light/      #2 LightUpdateBatcher
 │   ├── piston/     #3 MovingBlockLimiter
+│   ├── sound/      #5 ToggleEffectLimiter
 │   ├── particle/   #4 DustParticleLimiter
 │   └── mixin/
 │       ├── chunk/     ClientLevelMixin, LevelExtractorMixin
 │       ├── light/     LevelChunkMixin, ClientLevelLightMixin, ClientChunkCacheMixin
 │       ├── piston/    BlockEntityRenderDispatcherMixin, LevelExtractorPistonMixin, PistonHeadRendererMixin
+│       ├── sound/     ClientLevelSoundMixin, ClientPacketListenerMixin
 │       ├── particle/  RedstoneWireBlockMixin
 │       └── debug/     LevelExtractorStatsMixin
 ├── src/test/       JUnit tests for the shared limiter (./gradlew test)
@@ -229,7 +262,7 @@ redstone-fps/
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-Planned packages: `sound/` (#5), `item/` (#6), `tnt/` (#7),
+Planned packages: `item/` (#6), `tnt/` (#7),
 each with a matching `mixin/<name>/` package.
 
 ## Testing done
@@ -268,6 +301,20 @@ each with a matching `mixin/<name>/` package.
   snap:               every draw snapped (1488/s)               every draw snapped (2377/s)
   ```
 
+  Toggle spam (rig 1c: 10 note blocks + 10 trapdoors on observer clocks, ~12 blocks away):
+
+  ```
+                                  vanilla                          Sodium
+  defaults, mod ON:               108 sounds/s -> 69 played        109 sounds/s -> 69 played
+  mod OFF:                        87 sounds/s, all played          88 sounds/s, all played
+  particles, 1/block/s:           10 shown/s, 20 suppressed/s      10 shown/s, 30 suppressed/s
+  cap 3 sounds/tick:              max 3 per tick                   max 3 per tick
+  ```
+  With the defaults (250 ms), most muted sounds here are trapdoor *close* sounds (100 ms after
+  open). The slow test client fires each note block every ~350 ms, slower than the default, so
+  the particle limit is checked with 1 s. At a real 20 TPS the note blocks fire every 200 ms
+  and the default limit halves them.
+
 ## Known limitations
 
 - **Visual latency is the trade-off.** Fast redstone in a throttled section looks up to
@@ -284,6 +331,10 @@ each with a matching `mixin/<name>/` package.
   because a block was placed or broken is never delayed. Light sources toggling slower than the
   delay (e.g. a 1 Hz lamp display) see no delay and no batching. For those, the gain comes from
   the light-driven rebuild limit.
+- **#5 can mute sounds you might want.** On a fast clock you hear every other toggle (or less)
+  instead of every toggle, and the per-tick cap can mute distant toggles while many play at
+  once. Player-caused toggles at normal speed are unaffected. Set `sound.minIntervalMs` to 0
+  and `maxSoundsPerTick` to 0 to switch both limits off.
 - Mods that replace the light engine and remove the `checkBlock` call in
   `LevelChunk.setBlockState` disable feature #2 through the fail-safe (logged, nothing breaks).
 - Rebuilds are counted when a section is marked dirty. With Sodium, some of Sodium's internal

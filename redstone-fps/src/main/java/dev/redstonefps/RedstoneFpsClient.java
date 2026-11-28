@@ -7,6 +7,7 @@ import dev.redstonefps.core.Log;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.debug.RedstoneFpsDebugEntry;
 import dev.redstonefps.particle.DustParticleLimiter;
+import dev.redstonefps.sound.ToggleEffectLimiter;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -43,6 +44,7 @@ public final class RedstoneFpsClient implements ClientModInitializer {
     private static void onEndTick(Minecraft mc) {
         Stats.roll(System.nanoTime());
         DustParticleLimiter.onClientTick();
+        ToggleEffectLimiter.onClientTick();
         RedstoneFpsDebugEntry.syncVisibility(mc);
 
         while (toggleKey.consumeClick()) {

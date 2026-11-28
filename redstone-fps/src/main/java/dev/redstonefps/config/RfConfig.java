@@ -82,6 +82,22 @@ public final class RfConfig {
         public int simplifyDistance = 24;
     }
 
+    // ---- #5 rapid-toggle sound and particle spam --------------------------------------------
+
+    public Sound sound = new Sound();
+
+    public static final class Sound {
+        public boolean enabled = true;
+        /** A block position plays at most one toggle sound per this many ms (faster toggles are muted). */
+        public int minIntervalMs = 250;
+        /** At most this many toggle sounds start per client tick, across the whole world (0 = no cap). */
+        public int maxSoundsPerTick = 16;
+        /** Also rate limit particles spawned by block toggles (note block notes, dispenser smoke, ...). */
+        public boolean limitParticles = true;
+        /** A block position spawns toggle particles at most once per this many ms. */
+        public int particleMinIntervalMs = 250;
+    }
+
     // ---- #4 redstone dust particles ----------------------------------------------------------
 
     public Dust dust = new Dust();
@@ -156,6 +172,11 @@ public final class RfConfig {
         piston.maxRendered = clamp(piston.maxRendered, 0, 4096);
         piston.cullDistance = clamp(piston.cullDistance, 8, 64);
         piston.simplifyDistance = clamp(piston.simplifyDistance, 0, 64);
+
+        if (sound == null) sound = new Sound();
+        sound.minIntervalMs = clamp(sound.minIntervalMs, 0, 2000);
+        sound.maxSoundsPerTick = clamp(sound.maxSoundsPerTick, 0, 256);
+        sound.particleMinIntervalMs = clamp(sound.particleMinIntervalMs, 0, 2000);
 
         if (dust == null) dust = new Dust();
         dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);

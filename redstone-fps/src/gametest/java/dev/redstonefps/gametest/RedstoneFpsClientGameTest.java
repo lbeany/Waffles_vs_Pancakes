@@ -5,6 +5,7 @@ import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.core.Stats.Counter;
 import dev.redstonefps.piston.MovingBlockLimiter;
+import dev.redstonefps.sound.ToggleEffectLimiter;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -107,6 +108,9 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
             // ---- #3 moving blocks ----
             testMovingBlocks(ctx, server);
 
+            // ---- #5 toggle sound / particle spam ----
+            testToggleSpam(ctx, server);
+
             // ---- entity rigs from the test world doc ----
             run(server, TestRigs.ITEM_SPAMMER);
             run(server, TestRigs.TNT_SPAMMER);
@@ -207,6 +211,73 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
                 p.snapAnimation = false;
             });
         }
+    }
+
+    /** Builds the note block + trapdoor rig and checks the per-block limit, the per-tick cap and particles. */
+    private static void testToggleSpam(ClientGameTestContext ctx, TestServerContext server) {
+        run(server, TestRigs.TOGGLE_SPAM);
+        ctx.waitTicks(20);
+        assertToggles(ctx, new BlockPos(4, -59, -18), BlockStateProperties.OPEN, 20, "trapdoor spam");
+        RfConfig.Sound cfg = RfConfig.get().sound;
+        int savedInterval = cfg.minIntervalMs, savedCap = cfg.maxSoundsPerTick, savedParticles = cfg.particleMinIntervalMs;
+        try {
+            // Defaults (per-block interval + cap), mod ON vs OFF.
+            setEnabled(ctx, true);
+            ctx.waitTicks(50);
+            long[] on = soundStats(ctx);
+            setEnabled(ctx, false);
+            ctx.waitTicks(50);
+            long[] off = soundStats(ctx);
+            setEnabled(ctx, true);
+            LOG.info("RESULT sounds ON : requested/s={} played/s={} mutedRate/s={} mutedCap/s={} particles shown/s={} suppressed/s={}",
+                    on[0], on[0] - on[1] - on[2], on[1], on[2], on[3], on[4]);
+            LOG.info("RESULT sounds OFF: requested/s={} played/s={} particles shown/s={}", off[0], off[0], off[3]);
+            if (on[0] == 0) throw new AssertionError("toggle spam rig made no toggle sounds");
+            if (on[1] == 0) throw new AssertionError("per-block sound limit never applied");
+            if (off[1] != 0 || off[2] != 0 || off[4] != 0) throw new AssertionError("mod OFF still limited sounds/particles");
+
+            // Particle limit on its own, with an interval longer than the rig's toggle period
+            // (the slow test client runs below 20 TPS, so a fixed 1 s makes this deterministic).
+            ctx.runOnClient(mc -> RfConfig.get().sound.particleMinIntervalMs = 1000);
+            ctx.waitTicks(50);
+            long[] particles = soundStats(ctx);
+            LOG.info("RESULT toggle particles, 1 per block per s: shown/s={} suppressed/s={} (10 note blocks)",
+                    particles[3], particles[4]);
+            if (particles[4] == 0) throw new AssertionError("toggle particles never suppressed");
+            if (particles[3] > 15) throw new AssertionError("toggle particles over the per-block limit: " + particles[3]);
+
+            // Global per-tick cap on its own: no per-block limit, cap of 3.
+            ctx.runOnClient(mc -> {
+                RfConfig.get().sound.minIntervalMs = 0;
+                RfConfig.get().sound.maxSoundsPerTick = 3;
+            });
+            ctx.waitTicks(50);
+            long[] capped = soundStats(ctx);
+            int maxPerTick = 0;
+            for (int i = 0; i < 40; i++) {
+                maxPerTick = Math.max(maxPerTick, ctx.computeOnClient(mc -> ToggleEffectLimiter.lastTickSounds()));
+                ctx.waitTick();
+            }
+            LOG.info("RESULT sounds cap 3/tick: requested/s={} mutedCap/s={} maxPlayedPerTick={}", capped[0], capped[2], maxPerTick);
+            if (capped[2] == 0) throw new AssertionError("per-tick sound cap never applied");
+            if (maxPerTick > 3) throw new AssertionError("per-tick sound cap exceeded: " + maxPerTick);
+        } finally {
+            int iv = savedInterval, cap = savedCap, pv = savedParticles;
+            ctx.runOnClient(mc -> {
+                RfConfig.get().sound.minIntervalMs = iv;
+                RfConfig.get().sound.particleMinIntervalMs = pv;
+                RfConfig.get().sound.maxSoundsPerTick = cap;
+            });
+        }
+    }
+
+    private static long[] soundStats(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> new long[]{
+                Stats.perSecond(Counter.TOGGLE_SOUNDS),
+                Stats.perSecond(Counter.TOGGLE_SOUNDS_RATE_LIMITED),
+                Stats.perSecond(Counter.TOGGLE_SOUNDS_CAPPED),
+                Stats.perSecond(Counter.TOGGLE_PARTICLES_SHOWN),
+                Stats.perSecond(Counter.TOGGLE_PARTICLES_SUPPRESSED)});
     }
 
     private static void setPiston(ClientGameTestContext ctx, int max, int cull, int simplify, boolean snap) {

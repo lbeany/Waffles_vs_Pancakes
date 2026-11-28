@@ -26,6 +26,8 @@ public enum Feature {
     LIGHT_BATCH("light", "Light update batching", c -> c.light.enabled),
     /** #3 Piston / moving block rendering. */
     MOVING_BLOCKS("piston", "Moving block rendering", c -> c.piston.enabled),
+    /** #5 Rapid-toggle sound and particle spam. */
+    TOGGLE_SPAM("sound", "Toggle sound/particle limits", c -> c.sound.enabled),
     /** #4 Redstone dust particles. */
     DUST_PARTICLES("particle", "Redstone dust particles", c -> c.dust.enabled),
     /** Measurement-only hooks used by the F3 entry; failure only hides a stat line. */

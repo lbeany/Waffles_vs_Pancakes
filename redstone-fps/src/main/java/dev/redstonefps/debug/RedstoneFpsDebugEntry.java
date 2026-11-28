@@ -88,10 +88,16 @@ public final class RedstoneFpsDebugEntry implements DebugScreenEntry {
                 Stats.perSecond(Counter.MOVING_CULLED_DISTANCE),
                 Stats.perSecond(Counter.MOVING_CULLED_LIMIT),
                 Stats.perSecond(Counter.MOVING_SNAPPED)));
+        lines.add(String.format("Toggle sounds/s: %d requested, %d muted (rate), %d muted (cap) | toggle particles/s: %d shown, %d suppressed",
+                Stats.perSecond(Counter.TOGGLE_SOUNDS),
+                Stats.perSecond(Counter.TOGGLE_SOUNDS_RATE_LIMITED),
+                Stats.perSecond(Counter.TOGGLE_SOUNDS_CAPPED),
+                Stats.perSecond(Counter.TOGGLE_PARTICLES_SHOWN),
+                Stats.perSecond(Counter.TOGGLE_PARTICLES_SUPPRESSED)));
         lines.add(String.format("Dust particles/s: %d shown, %d suppressed",
                 Stats.perSecond(Counter.DUST_SPAWNED),
                 Stats.perSecond(Counter.DUST_SUPPRESSED)));
-        // Sounds, item grouping, TNT: added with features #5, #6, #7.
+        // Item grouping, TNT: added with features #6, #7.
 
         for (Feature f : Feature.values()) {
             if (!f.healthy()) lines.add("! " + f.displayName + " disabled (mixin failed, see log)");

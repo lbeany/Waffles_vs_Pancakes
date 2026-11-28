@@ -44,6 +44,16 @@ public final class Stats {
         MOVING_CULLED_LIMIT,
         /** Moving block draws snapped to their final position (no animation). */
         MOVING_SNAPPED,
+        /** Toggle sounds (doors, trapdoors, note blocks, pistons, ...) requested. Always counted. */
+        TOGGLE_SOUNDS,
+        /** Toggle sounds muted because the same block toggled faster than the interval. */
+        TOGGLE_SOUNDS_RATE_LIMITED,
+        /** Toggle sounds muted because the per-tick cap was reached. */
+        TOGGLE_SOUNDS_CAPPED,
+        /** Particles from block/level events (toggles) that were spawned. */
+        TOGGLE_PARTICLES_SHOWN,
+        /** Particles from block/level events (toggles) that were suppressed. */
+        TOGGLE_PARTICLES_SUPPRESSED,
         /** Dust particles we did not spawn. */
         DUST_SUPPRESSED,
         /** Dust particles we let through. */

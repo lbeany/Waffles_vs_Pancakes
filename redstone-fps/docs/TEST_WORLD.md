@@ -57,6 +57,24 @@ To stop it: `/fill 0 -60 30 31 -45 31 air`.
 `/fill 6 -51 -14 10 -51 -10 glass`). Both rigs fill the view. This is the view in the README
 screenshots.
 
+### Rig 1c: note block and trapdoor spam (feature #5)
+
+10 note blocks and 10 oak trapdoors, each on its own vertical observer clock. Each note block plays
+(with a note particle) and each trapdoor opens and closes about 5 times per second.
+
+```mcfunction
+/fill 0 -61 -20 9 -61 -20 observer[facing=up]
+/fill 0 -60 -20 9 -60 -20 observer[facing=down]
+/fill 0 -59 -20 9 -59 -20 note_block
+/fill 0 -61 -18 9 -61 -18 observer[facing=up]
+/fill 0 -60 -18 9 -60 -18 observer[facing=down]
+/fill 0 -59 -18 9 -59 -18 oak_trapdoor
+```
+
+**Viewpoint:** the rigs 1/1b viewpoint (it is about 12 blocks away; block sounds are only sent
+to players within 16 blocks). Turn sound on and compare with `]`. To stop it:
+`/fill 0 -61 -20 9 -60 -18 grass_block`.
+
 ### Rig 2: 100-lamp display (feature #2, light-driven rebuilds)
 
 A 1 Hz torch/repeater clock (2-tick torch + 8-tick repeater per half period) drives a 10 × 10 floor

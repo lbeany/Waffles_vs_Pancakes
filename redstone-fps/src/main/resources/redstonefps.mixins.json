@@ -14,7 +14,9 @@
     "particle.RedstoneWireBlockMixin",
     "piston.BlockEntityRenderDispatcherMixin",
     "piston.LevelExtractorPistonMixin",
-    "piston.PistonHeadRendererMixin"
+    "piston.PistonHeadRendererMixin",
+    "sound.ClientLevelSoundMixin",
+    "sound.ClientPacketListenerMixin"
   ],
   "injectors": {
     "defaultRequire": 0

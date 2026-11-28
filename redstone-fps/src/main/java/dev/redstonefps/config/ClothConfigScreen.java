@@ -95,6 +95,27 @@ public final class ClothConfigScreen {
                 .setDefaultValue(defaults.piston.snapAnimation).setTooltip(t("piston.snapAnimation.tooltip"))
                 .setSaveConsumer(v -> cfg.piston.snapAnimation = v).build());
 
+        // ---- #5 Rapid-toggle sounds and particles ----
+        ConfigCategory sound = builder.getOrCreateCategory(t("category.sound"));
+        sound.addEntry(e.startBooleanToggle(t("sound.enabled"), cfg.sound.enabled)
+                .setDefaultValue(defaults.sound.enabled).setTooltip(t("sound.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.sound.enabled = v).build());
+        sound.addEntry(e.startIntSlider(t("sound.minIntervalMs"), cfg.sound.minIntervalMs, 0, 1000)
+                .setDefaultValue(defaults.sound.minIntervalMs).setTooltip(t("sound.minIntervalMs.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " ms"))
+                .setSaveConsumer(v -> cfg.sound.minIntervalMs = v).build());
+        sound.addEntry(e.startIntSlider(t("sound.maxSoundsPerTick"), cfg.sound.maxSoundsPerTick, 0, 128)
+                .setDefaultValue(defaults.sound.maxSoundsPerTick).setTooltip(t("sound.maxSoundsPerTick.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.sound.maxSoundsPerTick = v).build());
+        sound.addEntry(e.startBooleanToggle(t("sound.limitParticles"), cfg.sound.limitParticles)
+                .setDefaultValue(defaults.sound.limitParticles).setTooltip(t("sound.limitParticles.tooltip"))
+                .setSaveConsumer(v -> cfg.sound.limitParticles = v).build());
+        sound.addEntry(e.startIntSlider(t("sound.particleMinIntervalMs"), cfg.sound.particleMinIntervalMs, 0, 1000)
+                .setDefaultValue(defaults.sound.particleMinIntervalMs).setTooltip(t("sound.particleMinIntervalMs.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " ms"))
+                .setSaveConsumer(v -> cfg.sound.particleMinIntervalMs = v).build());
+
         // ---- #4 Redstone dust particles ----
         ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
         dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)
