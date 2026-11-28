@@ -320,8 +320,7 @@ redstone-fps/
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-All seven feature packages are in place,
-each with a matching `mixin/<name>/` package.
+All seven feature packages are in place, each with a matching `mixin/<name>/` package.
 
 ## Testing done
 
