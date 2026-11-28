@@ -1,6 +1,6 @@
 # Test world: measuring Redstone FPS
 
-A reproducible benchmark world with five stress rigs, so you can measure FPS with and without the
+A reproducible benchmark world with stress rigs for each feature, so you can measure FPS with and without the
 mod. All commands below are **verified**: the automated client test
 (`./gradlew runClientGameTest`, see `src/gametest/.../TestRigs.java`) runs exactly these commands
 in a fresh world and checks that each rig works (clocks toggle, lamps flicker, entities appear).
@@ -57,7 +57,7 @@ To stop it: `/fill 0 -60 30 31 -45 31 air`.
 `/fill 6 -51 -14 10 -51 -10 glass`). Both rigs fill the view. This is the view in the README
 screenshots.
 
-### Rig 2: 100-lamp display (feature #2, light batching)
+### Rig 2: 100-lamp display (feature #2, light-driven rebuilds)
 
 A 1 Hz torch/repeater clock (2-tick torch + 8-tick repeater per half period) drives a 10 × 10 floor
 of redstone lamps, each with dust on top. All 100 lamps switch every half second, and every switch
@@ -80,6 +80,26 @@ is a light update. Place the torch last; it starts the clock.
 ```
 
 **Viewpoint:** `/tp @s 48 -45 -14 0 45`.
+
+This display toggles slower than the default 400 ms light delay, so it mostly measures the
+*light-driven rebuild* limit. Rig 2b measures the light *check* batching.
+
+### Rig 2b: fast copper bulb display (feature #2)
+
+100 waxed copper bulbs, each on its own vertical observer clock. A copper bulb flips on every
+rising edge, so each bulb toggles its light about 5 times per second (500 light updates/s).
+
+```mcfunction
+/fill 60 -61 -5 69 -61 4 observer[facing=up]
+/fill 60 -60 -5 69 -60 4 observer[facing=down]
+/fill 60 -59 -5 69 -59 4 waxed_copper_bulb
+```
+
+**Viewpoint:** `/tp @s 64 -45 -14 0 45`. To stop it: `/fill 60 -61 -5 69 -60 4 grass_block`
+(the bulbs keep their last state).
+
+The automated test also stops rigs 2 and 2b this way, waits 2 s, and checks that the client's
+block light equals the server's at every position around both displays.
 
 ### Rig 3: flying machines (feature #3, moving blocks)
 

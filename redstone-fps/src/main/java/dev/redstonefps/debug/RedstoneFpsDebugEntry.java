@@ -7,6 +7,7 @@ import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Log;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.core.Stats.Counter;
+import dev.redstonefps.light.LightUpdateBatcher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugEntryCategory;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
@@ -69,10 +70,21 @@ public final class RedstoneFpsDebugEntry implements DebugScreenEntry {
                 Stats.perSecond(Counter.REDSTONE_REBUILD_THROTTLED),
                 Stats.perSecond(Counter.REDSTONE_REBUILD_FLUSHED),
                 ChunkRebuildThrottle.pendingCount()));
+        lines.add(String.format("Light sources/s: %d toggles -> %d checks (%d now, %d released) | %d batched, %d pending",
+                Stats.perSecond(Counter.LIGHT_SOURCE_TOGGLES),
+                Stats.perSecond(Counter.LIGHT_CHECK_IMMEDIATE) + Stats.perSecond(Counter.LIGHT_CHECK_RELEASED),
+                Stats.perSecond(Counter.LIGHT_CHECK_IMMEDIATE),
+                Stats.perSecond(Counter.LIGHT_CHECK_RELEASED),
+                Stats.perSecond(Counter.LIGHT_CHECK_BATCHED),
+                Stats.perSecond(Counter.LIGHT_CHECK_RELEASED),
+                LightUpdateBatcher.pendingCount()));
+        lines.add(String.format("Light section changes/s: %d (%d rebuilds throttled)",
+                Stats.perSecond(Counter.LIGHT_SECTION_CHANGED),
+                Stats.perSecond(Counter.LIGHT_REBUILD_THROTTLED)));
         lines.add(String.format("Dust particles/s: %d shown, %d suppressed",
                 Stats.perSecond(Counter.DUST_SPAWNED),
                 Stats.perSecond(Counter.DUST_SUPPRESSED)));
-        // Light batching, moving blocks, sounds, item grouping: added with features #2, #3, #5, #6, #7.
+        // Moving blocks, sounds, item grouping, TNT: added with features #3, #5, #6, #7.
 
         for (Feature f : Feature.values()) {
             if (!f.healthy()) lines.add("! " + f.displayName + " disabled (mixin failed, see log)");

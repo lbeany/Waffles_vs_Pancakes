@@ -22,6 +22,8 @@ import java.util.function.Predicate;
 public enum Feature {
     /** #1 Chunk section rebuild throttling. */
     CHUNK_THROTTLE("chunk", "Chunk rebuild throttling", c -> c.chunk.enabled),
+    /** #2 Light update batching. */
+    LIGHT_BATCH("light", "Light update batching", c -> c.light.enabled),
     /** #4 Redstone dust particles. */
     DUST_PARTICLES("particle", "Redstone dust particles", c -> c.dust.enabled),
     /** Measurement-only hooks used by the F3 entry; failure only hides a stat line. */

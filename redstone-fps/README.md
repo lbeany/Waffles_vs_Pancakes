@@ -18,8 +18,8 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 |---|---|---|
 | 1 | Chunk section rebuild throttling (fast clocks) | **Done**, tested in game (vanilla + Sodium) |
 | 4 | Redstone dust particles | **Done**, tested in game (vanilla + Sodium) |
-| 2 | Light update batching | Planned (next) |
-| 3 | Piston / moving block rendering | Planned |
+| 2 | Light update batching | **Done**, tested in game (vanilla + Sodium), lighting verified against the server |
+| 3 | Piston / moving block rendering | Planned (next) |
 | 5 | Rapid-toggle sound and particle spam | Planned |
 | 6 | Item entity rendering (grouping) | Planned |
 | 7 | TNT and slime contraptions | Planned |
@@ -84,6 +84,32 @@ Expected effect: a section next to a 1-tick clock is rebuilt up to 20×/s in van
 game tick). With the default 150 ms it's at most ~6.7×/s, and at 250 ms 4×/s. Off screen it's
 less still.
 
+### #2 Light update batching
+
+Every time a lamp, redstone torch or copper bulb flips, the client recalculates light up to 15
+blocks around it (`checkBlock` + `runLightUpdates`). Then every section whose light changed is
+rebuilt, which can be up to 27 sections per toggle. A blinking display repeats this for every
+toggle.
+
+- **Light checks:** for signal-only toggles on the client (same block, only `lit`/`powered`/...
+  changed), the light check per position goes through the same leading-edge + merge limiter as
+  #1. The first toggle is lit **immediately**. Toggles within `delayMs` are merged into one check
+  at the end of the window, released right before the next light pass, in view and nearest first,
+  at most `maxChecksPerPass` per pass. A lamp that went on and off inside the window costs one
+  check instead of two.
+- **Light-driven rebuilds:** `ClientChunkCache.onLightUpdate` marks the section dirty. That call
+  now goes through #1's per-section limiter, with #1's interval.
+- **Never wrong for long:** the check reads the *current* block state when it runs, so lighting
+  always settles to the correct final value. The in-game test stops all light rigs and then
+  compares the client's block light with the server's independently computed light at 7,735
+  positions: **0 mismatches**, with and without Sodium.
+- **Server untouched:** `LevelChunk.setBlockState` is shared with the integrated server. The hook
+  only acts when the chunk belongs to a `ClientLevel`. Light data sent by the server is applied
+  exactly as in vanilla.
+- **Hooks:** `LevelChunk.setBlockState → LevelLightEngine.checkBlock` (wrapped), head/tail of
+  `ClientLevel.update` (light pass boundaries), `ClientChunkCache.onLightUpdate →
+  LevelExtractor.setSectionDirty` (wrapped). Sodium touches none of them.
+
 ### #4 Redstone dust particles
 
 Powered dust spawns particles from `RedstoneWireBlock.animateTick`, a client-only display hook.
@@ -107,6 +133,11 @@ Changes apply instantly.
 | `chunk.offscreenMultiplier` | `4` | 1–10 | Off-screen sections wait interval × this |
 | `chunk.maxFlushPerFrame` | `64` | 1–512 | Deferred rebuilds released per frame |
 | `chunk.nearRadiusSections` | `1` | 0–4 | Sections this close always count as "in view" |
+| `light.enabled` | `true` | | Feature #2 on/off |
+| `light.delayMs` | `400` | 0–1000 | A toggling light source is recalculated at most once per delay. 0 = off |
+| `light.offscreenMultiplier` | `2` | 1–10 | Light sources whose light area is off screen wait delay × this |
+| `light.maxChecksPerPass` | `256` | 1–2048 (file: ≤4096) | Deferred light checks released per light pass |
+| `light.throttleLightRebuilds` | `true` | | Rate-limit light-driven section rebuilds (uses `chunk.minIntervalMs`) |
 | `dust.enabled` | `true` | | Feature #4 on/off (off = vanilla particles) |
 | `dust.disableCompletely` | `false` | | No dust particles at all |
 | `dust.spawnChancePercent` | `50` | 0–100 | Percent of dust particles kept |
@@ -117,6 +148,8 @@ Changes apply instantly.
 - **F3**: a "Redstone FPS" section appears on the right side, with:
   - `Section rebuilds/s`: distinct sections rebuilt per second (all causes), plus raw dirty marks
   - `Redstone sections/s`: rebuilt immediately / throttled (merged) / released later / pending now
+  - `Light sources/s`: toggles → light checks actually computed (now + released later), batched, pending
+  - `Light section changes/s`: sections whose light changed, and how many rebuilds were throttled
   - `Dust particles/s`: shown / suppressed
   - a warning line for any feature disabled by the fail-safe
 
@@ -147,52 +180,66 @@ redstone-fps/
 │   └── assets/redstonefps/        lang + icon
 ├── src/main/java/dev/redstonefps/
 │   ├── RedstoneFpsClient.java     entrypoint: config, A/B keybind, F3 entry, tick hooks
-│   ├── core/       Feature (toggles + health), RedstoneFpsMixinPlugin (fail-safe), Stats, Compat, Log
+│   ├── core/       Feature (toggles + health), RedstoneFpsMixinPlugin (fail-safe), Stats, Compat, Log,
+│   │               CoalescingThrottler (shared limiter), CameraView, RedstoneStateChanges
 │   ├── config/     RfConfig (JSON), ClothConfigScreen
 │   ├── compat/     ModMenuIntegration
 │   ├── debug/      RedstoneFpsDebugEntry (F3)
-│   ├── chunk/      #1 SectionRebuildThrottler (pure logic), RedstoneStateChanges, ChunkRebuildThrottle
+│   ├── chunk/      #1 ChunkRebuildThrottle
+│   ├── light/      #2 LightUpdateBatcher
 │   ├── particle/   #4 DustParticleLimiter
 │   └── mixin/
 │       ├── chunk/     ClientLevelMixin, LevelExtractorMixin
+│       ├── light/     LevelChunkMixin, ClientLevelLightMixin, ClientChunkCacheMixin
 │       ├── particle/  RedstoneWireBlockMixin
 │       └── debug/     LevelExtractorStatsMixin
-├── src/test/       JUnit tests for the throttler (./gradlew test)
+├── src/test/       JUnit tests for the shared limiter (./gradlew test)
 ├── src/gametest/   in-game client test (./gradlew runClientGameTest)
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-Planned packages: `light/` (#2), `piston/` (#3), `sound/` (#5), `item/` (#6), `tnt/` (#7),
+Planned packages: `piston/` (#3), `sound/` (#5), `item/` (#6), `tnt/` (#7),
 each with a matching `mixin/<name>/` package.
 
 ## Testing done
 
-- `./gradlew build`: 10 JUnit tests for the throttler (coalescing, leading edge, trailing
+- `./gradlew build`: 10 JUnit tests for the shared limiter (coalescing, leading edge, trailing
   edge, off-screen delay, budget/priority order, same-frame dedupe, flush-all).
 - `./gradlew runClientGameTest` (vanilla renderer **and** `-PwithSodium`): creates a world, builds
   every rig from [docs/TEST_WORLD.md](docs/TEST_WORLD.md) with the documented commands, and checks
   that each rig works (clock wall and lamps toggle, items/TNT/falling sand appear). It then measures
   with the mod ON and OFF and asserts that both features engage, that the mod OFF changes nothing,
-  and that the fail-safe disabled no feature. Latest output (software rendering at ~15-20 FPS, so
-  vanilla's own rebuild rate is already capped by the low FPS; the clock wall, dust field and lamp
-  display are all on screen):
+  and that the fail-safe disabled no feature. It also stops the light rigs and checks that the
+  client's lighting matches the server's. Latest output (software rendering at ~15-20 FPS, so
+  vanilla's own rebuild rate is already capped by the low FPS; all redstone rigs on screen):
 
   ```
-  vanilla  mod ON : sectionRebuilds/s=132  redstone throttled/s=13368  dust shown/s=21 suppressed/s=25
-  vanilla  mod OFF: sectionRebuilds/s=178
-  Sodium   mod ON : sectionRebuilds/s=122  redstone throttled/s=16920  dust shown/s=24 suppressed/s=28
-  Sodium   mod OFF: sectionRebuilds/s=183
+  vanilla  mod ON : sectionRebuilds/s=149  redstone throttled/s=20875  dust shown/s=31 suppressed/s=25
+                    light: 493 toggles/s -> 357 checks/s, light rebuilds 48/s of which 27 throttled
+  vanilla  mod OFF: sectionRebuilds/s=234  light: 474 toggles/s -> 474 checks/s, light rebuilds 72/s
+  light settled: 7735 positions compared, 0 mismatches
+
+  Sodium   mod ON : sectionRebuilds/s=160  redstone throttled/s=23166  dust shown/s=32 suppressed/s=33
+                    light: 499 toggles/s -> 423 checks/s, light rebuilds 66/s of which 25 throttled
+  Sodium   mod OFF: sectionRebuilds/s=240  light: 472 toggles/s -> 472 checks/s, light rebuilds 77/s
+  light settled: 7735 positions compared, 0 mismatches
   ```
-  The remaining rebuilds with the mod ON come mostly from the lamp display's **light** updates,
-  which is feature #2's job.
+  In the slow test client the game runs below 20 ticks/s, so the bulbs toggle less often than
+  on real hardware. At a full 20 TPS each bulb toggles 5×/s and the 400 ms delay halves its checks.
 
 ## Known limitations
 
 - **Visual latency is the trade-off.** Fast redstone in a throttled section looks up to
   `minIntervalMs` behind (× `offscreenMultiplier` off screen). Logic, timing and what the server
   sees are unaffected. Set `minIntervalMs` to 0 for a build where you need frame-exact visuals.
-- Only signal-property changes are throttled. Rebuilds caused by **light** changes (lamps) are
-  feature #2; pistons and moving blocks are #3.
+- Only signal-property changes are throttled. Pistons and moving blocks are #3.
+- **Light can lag the lamp texture.** A rapidly blinking light source's glow can be up to
+  `light.delayMs` (× `offscreenMultiplier` off screen) behind its texture. Light that changes
+  because a block was placed or broken is never delayed. Light sources toggling slower than the
+  delay (e.g. a 1 Hz lamp display) see no delay and no batching. For those, the gain comes from
+  the light-driven rebuild limit.
+- Mods that replace the light engine and remove the `checkBlock` call in
+  `LevelChunk.setBlockState` disable feature #2 through the fail-safe (logged, nothing breaks).
 - Rebuilds are counted when a section is marked dirty. With Sodium, some of Sodium's internal
   paths are not seen by the raw "dirty marks" figure. The distinct "rebuilds/s" figure covers
   all redstone-related paths.

@@ -1,4 +1,4 @@
-package dev.redstonefps.chunk;
+package dev.redstonefps.core;
 
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;

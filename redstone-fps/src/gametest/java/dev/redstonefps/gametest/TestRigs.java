@@ -48,6 +48,20 @@ final class TestRigs {
             "fill 44 -60 -5 53 -60 4 redstone_wire",
             "setblock 41 -60 0 redstone_wall_torch[facing=east]");      // last: starts the clock
 
+    /**
+     * Rig 2b: fast light display. 100 waxed copper bulbs, each on its own vertical observer clock.
+     * A bulb flips on every rising edge, so every bulb toggles its light ~5 times per second.
+     */
+    static final List<String> BULB_DISPLAY = List.of(
+            "fill 60 -61 -5 69 -61 4 observer[facing=up]",
+            "fill 60 -60 -5 69 -60 4 observer[facing=down]",
+            "fill 60 -59 -5 69 -59 4 waxed_copper_bulb");
+
+    /** Stops rigs 2 and 2b (used before checking that lighting settled correctly). */
+    static final List<String> STOP_LIGHT_RIGS = List.of(
+            "setblock 41 -60 0 air",
+            "fill 60 -61 -5 69 -60 4 grass_block");
+
     /** Rig 4: item spam. 16 droppers fed by a vertical observer clock, each holding 9 item types. */
     static final List<String> ITEM_SPAMMER = List.of(
             "fill 0 -61 -30 15 -61 -30 observer[facing=up]",

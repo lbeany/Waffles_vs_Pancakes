@@ -8,6 +8,9 @@
     "chunk.ClientLevelMixin",
     "chunk.LevelExtractorMixin",
     "debug.LevelExtractorStatsMixin",
+    "light.ClientChunkCacheMixin",
+    "light.ClientLevelLightMixin",
+    "light.LevelChunkMixin",
     "particle.RedstoneWireBlockMixin"
   ],
   "injectors": {

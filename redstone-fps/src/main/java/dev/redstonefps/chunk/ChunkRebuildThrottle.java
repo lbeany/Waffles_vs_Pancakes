@@ -3,16 +3,14 @@ package dev.redstonefps.chunk;
 import dev.redstonefps.config.RfConfig;
 import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Stats;
+import dev.redstonefps.core.CameraView;
+import dev.redstonefps.core.CoalescingThrottler;
+import dev.redstonefps.core.RedstoneStateChanges;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.extract.LevelExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3fc;
 
 /**
  * Feature #1: chunk section rebuild throttling for fast redstone clocks.
@@ -25,7 +23,7 @@ import org.joml.Vector3fc;
  * calls (see {@code mixin.chunk.ClientLevelMixin}):
  * <ul>
  *   <li>Not a signal-only change, or flagged "important" (player-caused, bit 8): vanilla, untouched.</li>
- *   <li>Signal-only change: each affected section goes through {@link SectionRebuildThrottler}.
+ *   <li>Signal-only change: each affected section goes through {@link CoalescingThrottler}.
  *       Sections whose interval has elapsed are marked dirty immediately; the others are deferred.</li>
  * </ul>
  * Once per frame ({@code mixin.chunk.LevelExtractorMixin}, head of {@code LevelExtractor.extract})
@@ -43,11 +41,8 @@ import org.joml.Vector3fc;
 public final class ChunkRebuildThrottle {
     /** Minecraft's Block.UPDATE_IMMEDIATE: the change should be shown in the same frame (player action). */
     public static final int FLAG_IMMEDIATE = 8;
-    /** About cos(70°): sections within ~70° of the look direction count as "in view" if no frustum is available. */
-    private static final double VIEW_CONE_COS = 0.34;
-
-    private static final SectionRebuildThrottler THROTTLER = new SectionRebuildThrottler();
-    private static final CameraPrioritizer PRIORITIZER = new CameraPrioritizer();
+    private static final CoalescingThrottler THROTTLER = new CoalescingThrottler();
+    private static final SectionPrioritizer PRIORITIZER = new SectionPrioritizer();
 
     private ChunkRebuildThrottle() {
     }
@@ -78,7 +73,7 @@ public final class ChunkRebuildThrottle {
                 for (int y = minY; y <= maxY; y++) {
                     for (int z = minZ; z <= maxZ; z++) {
                         long key = SectionPos.asLong(x, y, z);
-                        if (active) THROTTLER.onUnthrottledRebuild(key, now);
+                        if (active) THROTTLER.onUnthrottled(key, now);
                         // For the F3 count; needed because Sodium's overwrite bypasses our stats hook.
                         Stats.sectionTouched(key);
                     }
@@ -91,7 +86,7 @@ public final class ChunkRebuildThrottle {
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
-                    switch (THROTTLER.onRedstoneChange(SectionPos.asLong(x, y, z), now, interval)) {
+                    switch (THROTTLER.onEvent(SectionPos.asLong(x, y, z), now, interval)) {
                         case REBUILD_NOW -> {
                             extractor.setSectionDirty(x, y, z);
                             Stats.inc(Stats.Counter.REDSTONE_REBUILD_IMMEDIATE);
@@ -105,18 +100,49 @@ public final class ChunkRebuildThrottle {
         return false;
     }
 
+    /**
+     * Feature #2 part 2: a section's light data changed ({@code ClientChunkCache.onLightUpdate}),
+     * which normally marks it dirty at once. Light changes from batched light sources are rate
+     * limited with the same per-section limiter (and interval) as redstone rebuilds.
+     *
+     * @return true if the caller should mark the section dirty now (vanilla)
+     */
+    public static boolean onLightSectionChanged(int x, int y, int z) {
+        Stats.inc(Stats.Counter.LIGHT_SECTION_CHANGED);
+        long key = SectionPos.asLong(x, y, z);
+        Stats.sectionTouched(key);
+        if (!lightRebuildsActive()) return true;
+        switch (THROTTLER.onEvent(key, System.nanoTime(), intervalNanos())) {
+            case REBUILD_NOW -> {
+                return true;
+            }
+            case DEFERRED -> Stats.inc(Stats.Counter.LIGHT_REBUILD_THROTTLED);
+            case ALREADY_DIRTY -> { /* compiled this frame anyway */ }
+        }
+        return false;
+    }
+
+    /**
+     * Light rebuild throttling needs #1's per-frame flush hook, so it is only used while #1's
+     * mixins are healthy (even if #1 itself is switched off in the config).
+     */
+    private static boolean lightRebuildsActive() {
+        return Feature.LIGHT_BATCH.active() && RfConfig.get().light.throttleLightRebuilds
+                && Feature.CHUNK_THROTTLE.healthy();
+    }
+
     /** Called once per frame before the level is extracted for rendering. */
     public static void onFrame(LevelExtractor extractor, Camera camera) {
         RfConfig.Chunk cfg = RfConfig.get().chunk;
         long now = System.nanoTime();
         THROTTLER.beginFrame(now, intervalNanos() * cfg.offscreenMultiplier);
         if (THROTTLER.pendingCount() == 0) return;
-        if (!Feature.CHUNK_THROTTLE.active()) {
+        if (!Feature.CHUNK_THROTTLE.active() && !lightRebuildsActive()) {
             // Feature or mod switched off: show the true state right away.
             THROTTLER.flushAll(key -> markDirty(extractor, key));
             return;
         }
-        PRIORITIZER.update(camera, cfg.nearRadiusSections);
+        PRIORITIZER.view.update(camera, (cfg.nearRadiusSections + 0.5) * 16.0);
         THROTTLER.flush(now, intervalNanos(), cfg.offscreenMultiplier, cfg.maxFlushPerFrame,
                 PRIORITIZER, key -> markDirty(extractor, key));
     }
@@ -140,52 +166,18 @@ public final class ChunkRebuildThrottle {
     }
 
     /** Scores sections by camera distance and visibility. Re-used every frame (no allocation). */
-    private static final class CameraPrioritizer implements SectionRebuildThrottler.Prioritizer {
-        private double camX, camY, camZ;
-        private double fwdX, fwdY, fwdZ;
-        private double nearDistSq;
-        private Frustum frustum;
-
-        void update(Camera camera, int nearRadiusSections) {
-            Vec3 p = camera.position();
-            camX = p.x;
-            camY = p.y;
-            camZ = p.z;
-            Vector3fc f = camera.forwardVector();
-            fwdX = f.x();
-            fwdY = f.y();
-            fwdZ = f.z();
-            double near = (nearRadiusSections + 0.5) * 16.0;
-            nearDistSq = near * near;
-            try {
-                frustum = camera.getCullFrustum();
-            } catch (Throwable t) {
-                frustum = null; // fall back to the view cone below
-            }
-        }
+    private static final class SectionPrioritizer implements CoalescingThrottler.Prioritizer {
+        final CameraView view = new CameraView();
 
         @Override
         public double distanceSq(long key) {
-            double dx = SectionPos.x(key) * 16 + 8 - camX;
-            double dy = SectionPos.y(key) * 16 + 8 - camY;
-            double dz = SectionPos.z(key) * 16 + 8 - camZ;
-            return dx * dx + dy * dy + dz * dz;
+            return view.distanceSq(SectionPos.x(key) * 16 + 8, SectionPos.y(key) * 16 + 8, SectionPos.z(key) * 16 + 8);
         }
 
         @Override
         public boolean inView(long key) {
-            if (distanceSq(key) <= nearDistSq) return true;
             int x = SectionPos.x(key) * 16, y = SectionPos.y(key) * 16, z = SectionPos.z(key) * 16;
-            if (frustum != null) {
-                try {
-                    return frustum.isVisible(new AABB(x, y, z, x + 16, y + 16, z + 16));
-                } catch (Throwable ignored) {
-                    frustum = null;
-                }
-            }
-            double dx = x + 8 - camX, dy = y + 8 - camY, dz = z + 8 - camZ;
-            double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            return (dx * fwdX + dy * fwdY + dz * fwdZ) / len >= VIEW_CONE_COS;
+            return view.inView(x, y, z, x + 16, y + 16, z + 16);
         }
     }
 }

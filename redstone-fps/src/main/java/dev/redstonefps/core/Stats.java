@@ -24,6 +24,18 @@ public final class Stats {
         REDSTONE_REBUILD_THROTTLED,
         /** Deferred rebuilds we released later (the coalesced result of the throttled ones). */
         REDSTONE_REBUILD_FLUSHED,
+        /** Light sources toggled by a signal change (each costs one light check in vanilla). Always counted. */
+        LIGHT_SOURCE_TOGGLES,
+        /** Light checks run immediately (source had not toggled within the delay). */
+        LIGHT_CHECK_IMMEDIATE,
+        /** Light source toggles merged into a later check instead of being computed. */
+        LIGHT_CHECK_BATCHED,
+        /** Deferred light checks released (the merged result of the batched toggles). */
+        LIGHT_CHECK_RELEASED,
+        /** Sections whose light data changed (each normally causes a mesh rebuild). */
+        LIGHT_SECTION_CHANGED,
+        /** Light-driven section rebuilds held back and merged into a later rebuild. */
+        LIGHT_REBUILD_THROTTLED,
         /** Dust particles we did not spawn. */
         DUST_SUPPRESSED,
         /** Dust particles we let through. */

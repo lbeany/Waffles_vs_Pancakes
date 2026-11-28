@@ -1,4 +1,4 @@
-package dev.redstonefps.chunk;
+package dev.redstonefps.core;
 
 import it.unimi.dsi.fastutil.longs.Long2LongMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
@@ -9,29 +9,33 @@ import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.function.LongConsumer;
 
 /**
- * Per-section rate limiter for chunk mesh rebuilds caused by redstone state changes.
+ * Per-key "leading edge + coalesced trailing edge" rate limiter, shared by several features:
+ * <ul>
+ *   <li>#1: keys are chunk sections ({@code SectionPos.asLong}), the work is a mesh rebuild.</li>
+ *   <li>#2: keys are block positions ({@code BlockPos.asLong}), the work is a light check.</li>
+ * </ul>
+ * The words below say "section" and "rebuild" for #1, but nothing here depends on that.
  *
  * <p>This class is pure logic (no Minecraft types) so it can be unit tested with a fake clock.
- * Section keys are opaque longs (in game: {@code SectionPos.asLong}).
  *
  * <h2>Rules</h2>
  * <ul>
- *   <li><b>Leading edge is free.</b> If a section has not been rebuilt for a redstone change
- *       within the interval, the rebuild happens immediately. Slow clocks see zero added latency.</li>
- *   <li><b>Coalesce inside the window.</b> Further changes within the interval only set a
- *       "pending" bit. Ten changes become one rebuild.</li>
- *   <li><b>Trailing edge is guaranteed.</b> A pending section is always released once its interval
- *       has elapsed, so the final visual state is always shown. The chunk mesher reads the
- *       <em>current</em> block states when it runs, so the rebuild always shows the latest state.</li>
- *   <li><b>Same frame is free.</b> The mesher compiles dirty sections once per frame, after all of
- *       that frame's block changes. A section already marked dirty in the current frame needs no
- *       extra work for further changes in that frame (26.3 marks each change through two paths).</li>
- *   <li><b>Priority.</b> On flush, due sections that are in view come first, then nearest first.
- *       Off-screen sections use a longer interval (multiplier). The number released per frame is
- *       capped so a burst cannot cause a hitch; leftovers are released on the following frames.</li>
+ *   <li><b>Leading edge is free.</b> If a key has not done its work within the interval, it does
+ *       it immediately. Slow clocks see zero added latency.</li>
+ *   <li><b>Coalesce inside the window.</b> Further events within the interval only set a
+ *       "pending" bit. Ten events become one piece of work.</li>
+ *   <li><b>Trailing edge is guaranteed.</b> A pending key is always released once its interval
+ *       has elapsed. The work (mesh build, light check) reads the <em>current</em> world state
+ *       when it runs, so the final state is always shown and nothing stays wrong.</li>
+ *   <li><b>Same batch is free.</b> The work is queued and executed later in one batch (meshes once
+ *       per frame, light checks once per light pass). A key already queued in the current batch
+ *       needs nothing for further events. {@link #beginFrame} marks the start of a batch.</li>
+ *   <li><b>Priority.</b> On flush, due keys that are in view come first, then nearest first.
+ *       Off-screen keys use a longer interval (multiplier). The number released per flush is
+ *       capped so a burst cannot cause a hitch; leftovers are released on the following flushes.</li>
  * </ul>
  */
-public final class SectionRebuildThrottler {
+public final class CoalescingThrottler {
 
     /** Where a pending section is relative to the camera. Supplied by the caller each flush. */
     public interface Prioritizer {
@@ -65,7 +69,7 @@ public final class SectionRebuildThrottler {
     /** Start of the current frame; Long.MAX_VALUE until the first {@link #beginFrame}. */
     private long frameStartNanos = Long.MAX_VALUE;
 
-    public SectionRebuildThrottler() {
+    public CoalescingThrottler() {
         lastRebuild.defaultReturnValue(Long.MIN_VALUE);
     }
 
@@ -79,8 +83,8 @@ public final class SectionRebuildThrottler {
         sweep(nowNanos, maxIntervalNanos);
     }
 
-    /** Record a redstone-driven change to a section and decide what the caller should do. */
-    public Decision onRedstoneChange(long section, long nowNanos, long intervalNanos) {
+    /** Record a throttleable event for a key and decide what the caller should do. */
+    public Decision onEvent(long section, long nowNanos, long intervalNanos) {
         if (pending.contains(section)) {
             return Decision.DEFERRED; // already scheduled; this change is merged into that rebuild
         }
@@ -97,11 +101,11 @@ public final class SectionRebuildThrottler {
     }
 
     /**
-     * A non-redstone change (block placed/broken, etc.) is marking this section dirty right away
-     * through the vanilla path. That rebuild already includes any pending redstone state, so the
-     * pending entry is dropped, and the section counts as rebuilt now.
+     * The same work is happening right away through an unthrottled path (e.g. a block placed in
+     * the section). That work already includes any pending state, so the pending entry is
+     * dropped, and the key counts as done now.
      */
-    public void onUnthrottledRebuild(long section, long nowNanos) {
+    public void onUnthrottled(long section, long nowNanos) {
         pending.remove(section);
         lastRebuild.put(section, nowNanos);
     }

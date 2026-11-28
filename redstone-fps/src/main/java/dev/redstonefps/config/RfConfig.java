@@ -50,6 +50,22 @@ public final class RfConfig {
         public int nearRadiusSections = 1;
     }
 
+    // ---- #2 light update batching ------------------------------------------------------------
+
+    public Light light = new Light();
+
+    public static final class Light {
+        public boolean enabled = true;
+        /** A toggling light source is re-lit at most once per this many ms (first toggle: immediately). */
+        public int delayMs = 400;
+        /** Off-screen light sources wait {@code delayMs * offscreenMultiplier}. */
+        public int offscreenMultiplier = 2;
+        /** Upper bound on deferred light checks released per light pass (nearest / in view first). */
+        public int maxChecksPerPass = 256;
+        /** Also rate limit the chunk rebuilds that light changes cause (uses #1's per-section limiter). */
+        public boolean throttleLightRebuilds = true;
+    }
+
     // ---- #4 redstone dust particles ----------------------------------------------------------
 
     public Dust dust = new Dust();
@@ -114,6 +130,11 @@ public final class RfConfig {
         chunk.offscreenMultiplier = clamp(chunk.offscreenMultiplier, 1, 10);
         chunk.maxFlushPerFrame = clamp(chunk.maxFlushPerFrame, 1, 1024);
         chunk.nearRadiusSections = clamp(chunk.nearRadiusSections, 0, 4);
+
+        if (light == null) light = new Light();
+        light.delayMs = clamp(light.delayMs, 0, 1000);
+        light.offscreenMultiplier = clamp(light.offscreenMultiplier, 1, 10);
+        light.maxChecksPerPass = clamp(light.maxChecksPerPass, 1, 4096);
 
         if (dust == null) dust = new Dust();
         dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);

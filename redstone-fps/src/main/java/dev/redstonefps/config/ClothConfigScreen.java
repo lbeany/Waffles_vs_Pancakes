@@ -54,6 +54,26 @@ public final class ClothConfigScreen {
                 .setDefaultValue(defaults.chunk.nearRadiusSections).setTooltip(t("chunk.nearRadiusSections.tooltip"))
                 .setSaveConsumer(v -> cfg.chunk.nearRadiusSections = v).build());
 
+        // ---- #2 Light update batching ----
+        ConfigCategory light = builder.getOrCreateCategory(t("category.light"));
+        light.addEntry(e.startBooleanToggle(t("light.enabled"), cfg.light.enabled)
+                .setDefaultValue(defaults.light.enabled).setTooltip(t("light.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.light.enabled = v).build());
+        light.addEntry(e.startIntSlider(t("light.delayMs"), cfg.light.delayMs, 0, 1000)
+                .setDefaultValue(defaults.light.delayMs).setTooltip(t("light.delayMs.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " ms"))
+                .setSaveConsumer(v -> cfg.light.delayMs = v).build());
+        light.addEntry(e.startIntSlider(t("light.offscreenMultiplier"), cfg.light.offscreenMultiplier, 1, 10)
+                .setDefaultValue(defaults.light.offscreenMultiplier).setTooltip(t("light.offscreenMultiplier.tooltip"))
+                .setTextGetter(v -> Component.literal("x" + v))
+                .setSaveConsumer(v -> cfg.light.offscreenMultiplier = v).build());
+        light.addEntry(e.startIntSlider(t("light.maxChecksPerPass"), cfg.light.maxChecksPerPass, 1, 2048)
+                .setDefaultValue(defaults.light.maxChecksPerPass).setTooltip(t("light.maxChecksPerPass.tooltip"))
+                .setSaveConsumer(v -> cfg.light.maxChecksPerPass = v).build());
+        light.addEntry(e.startBooleanToggle(t("light.throttleLightRebuilds"), cfg.light.throttleLightRebuilds)
+                .setDefaultValue(defaults.light.throttleLightRebuilds).setTooltip(t("light.throttleLightRebuilds.tooltip"))
+                .setSaveConsumer(v -> cfg.light.throttleLightRebuilds = v).build());
+
         // ---- #4 Redstone dust particles ----
         ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
         dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)
