@@ -7,6 +7,7 @@ import dev.redstonefps.core.Stats.Counter;
 import dev.redstonefps.item.ItemEntityLimiter;
 import dev.redstonefps.piston.MovingBlockLimiter;
 import dev.redstonefps.sound.ToggleEffectLimiter;
+import dev.redstonefps.tnt.TntLimiter;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -129,6 +130,9 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
 
             // ---- #6 item entities (looking at the item spammer) ----
             testItems(ctx, server);
+
+            // ---- #7 TNT, explosions, falling blocks ----
+            testTnt(ctx, server);
         }
     }
 
@@ -215,6 +219,95 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
                 p.snapAnimation = false;
             });
         }
+    }
+
+    /**
+     * Refills the TNT rig and drops sand repeatedly while looking at both, then checks the
+     * explosion particle cap and the nearest-first TNT / falling block caps.
+     */
+    private static void testTnt(ClientGameTestContext ctx, TestServerContext server) {
+        run(server, List.of("fill 16 -36 -84 20 -36 -80 glass", "tp @a 18 -35 -82 0 35"));
+        run(server, TestRigs.TNT_SPAMMER);
+        RfConfig.Tnt c = RfConfig.get().tnt;
+        int sP = c.maxExplosionParticlesPerTick, sT = c.maxPrimedTnt, sF = c.maxFallingBlocks;
+        try {
+            // No limits.
+            setTnt(ctx, 0, 0, 0);
+            run(server, TestRigs.SAND_RAIN);
+            ctx.waitTicks(25);
+            int[] free = maxTntFrame(ctx, 15);
+            long[] freeStats = tntStats(ctx);
+            LOG.info("RESULT tnt unlimited: explosionParticles/s={} maxTntPerFrame={} maxFallingPerFrame={}",
+                    freeStats[0], free[0], free[1]);
+            if (freeStats[0] == 0) throw new AssertionError("TNT rig produced no explosion particles");
+            if (free[0] <= 10 || free[1] <= 20) throw new AssertionError("not enough TNT / falling blocks on screen to test caps");
+
+            // Caps: 10 particles per tick, 10 TNT, 20 falling blocks.
+            setTnt(ctx, 10, 10, 20);
+            run(server, TestRigs.SAND_RAIN);
+            ctx.waitTicks(25);
+            int[] capped = maxTntFrame(ctx, 15);
+            int maxParticlesPerTick = 0, ordered = 0, frames = 0;
+            for (int i = 0; i < 20; i++) {
+                maxParticlesPerTick = Math.max(maxParticlesPerTick, ctx.computeOnClient(mc -> TntLimiter.lastTickParticles()));
+                double[] o = ctx.computeOnClient(mc -> TntLimiter.lastFrameOrdering());
+                for (int t = 0; t < 4; t += 2) {
+                    if (o[t + 1] != Double.POSITIVE_INFINITY) {
+                        frames++;
+                        if (o[t] <= o[t + 1] + 1e-6) ordered++;
+                    }
+                }
+                ctx.waitTick();
+            }
+            long[] cappedStats = tntStats(ctx);
+            ctx.takeScreenshot("redstonefps-tnt-capped");
+            LOG.info("RESULT tnt capped: explosionParticles/s={} suppressed/s={} maxParticlesPerTick={} maxTntPerFrame={} maxFallingPerFrame={} nearestFirst={}/{}",
+                    cappedStats[0], cappedStats[1], maxParticlesPerTick, capped[0], capped[1], ordered, frames);
+            if (cappedStats[1] == 0) throw new AssertionError("explosion particle cap never applied");
+            if (maxParticlesPerTick > 10) throw new AssertionError("explosion particle cap exceeded: " + maxParticlesPerTick);
+            if (capped[0] > 10 || capped[1] > 20) throw new AssertionError("TNT/falling cap exceeded: " + capped[0] + "/" + capped[1]);
+            if (frames == 0 || ordered < frames) throw new AssertionError("TNT/falling cap not nearest first: " + ordered + "/" + frames);
+
+            // Mod OFF: nothing limited.
+            setEnabled(ctx, false);
+            run(server, TestRigs.SAND_RAIN);
+            ctx.waitTicks(50);
+            long[] off = tntStats(ctx);
+            setEnabled(ctx, true);
+            LOG.info("RESULT tnt mod OFF: explosionParticles/s={} suppressed/s={} tntCulled/s={} fallingCulled/s={}",
+                    off[0], off[1], off[2], off[3]);
+            if (off[1] != 0 || off[2] != 0 || off[3] != 0) throw new AssertionError("mod OFF still limited TNT effects");
+        } finally {
+            setTnt(ctx, sP, sT, sF);
+        }
+    }
+
+    private static void setTnt(ClientGameTestContext ctx, int particles, int tnt, int falling) {
+        ctx.runOnClient(mc -> {
+            RfConfig.Tnt t = RfConfig.get().tnt;
+            t.maxExplosionParticlesPerTick = particles;
+            t.maxPrimedTnt = tnt;
+            t.maxFallingBlocks = falling;
+        });
+    }
+
+    private static long[] tntStats(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> new long[]{
+                Stats.perSecond(Counter.EXPLOSION_PARTICLES_SHOWN),
+                Stats.perSecond(Counter.EXPLOSION_PARTICLES_SUPPRESSED),
+                Stats.perSecond(Counter.TNT_CULLED),
+                Stats.perSecond(Counter.FALLING_CULLED)});
+    }
+
+    private static int[] maxTntFrame(ClientGameTestContext ctx, int ticks) {
+        int[] max = new int[2];
+        for (int i = 0; i < ticks; i++) {
+            int[] f = ctx.computeOnClient(mc -> new int[]{TntLimiter.lastFrameTnt(), TntLimiter.lastFrameFalling()});
+            max[0] = Math.max(max[0], f[0]);
+            max[1] = Math.max(max[1], f[1]);
+            ctx.waitTick();
+        }
+        return max;
     }
 
     /** Looks at the item spammer (rig 4) and checks hide-all, grouping, the cap, distance and mod OFF. */

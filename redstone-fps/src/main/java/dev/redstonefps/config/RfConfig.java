@@ -120,6 +120,20 @@ public final class RfConfig {
         public boolean disableBobbing = false;
     }
 
+    // ---- #7 TNT and slime contraptions --------------------------------------------------------
+
+    public Tnt tnt = new Tnt();
+
+    public static final class Tnt {
+        public boolean enabled = true;
+        /** Explosion particles (blast, emitter puffs, debris) spawned per client tick, world-wide (0 = no cap). */
+        public int maxExplosionParticlesPerTick = 64;
+        /** Primed TNT entities drawn per frame, nearest first (0 = no limit). */
+        public int maxPrimedTnt = 64;
+        /** Falling block entities (sand, gravel, concrete powder, ...) drawn per frame, nearest first (0 = no limit). */
+        public int maxFallingBlocks = 128;
+    }
+
     // ---- #4 redstone dust particles ----------------------------------------------------------
 
     public Dust dust = new Dust();
@@ -204,6 +218,11 @@ public final class RfConfig {
         item.renderDistance = clamp(item.renderDistance, 4, 128);
         item.maxRendered = clamp(item.maxRendered, 0, 4096);
         item.groupDistance = clamp(item.groupDistance, 1, 4);
+
+        if (tnt == null) tnt = new Tnt();
+        tnt.maxExplosionParticlesPerTick = clamp(tnt.maxExplosionParticlesPerTick, 0, 4096);
+        tnt.maxPrimedTnt = clamp(tnt.maxPrimedTnt, 0, 4096);
+        tnt.maxFallingBlocks = clamp(tnt.maxFallingBlocks, 0, 4096);
 
         if (dust == null) dust = new Dust();
         dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);

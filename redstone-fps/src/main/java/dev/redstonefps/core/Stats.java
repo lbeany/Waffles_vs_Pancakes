@@ -64,6 +64,18 @@ public final class Stats {
         ITEMS_GROUPED,
         /** Item stacks/groups dropped by the per-frame cap (the farthest ones). */
         ITEMS_CULLED_LIMIT,
+        /** Explosion particles spawned. Counted with the feature off too, for A/B. */
+        EXPLOSION_PARTICLES_SHOWN,
+        /** Explosion particles dropped by the per-tick cap. */
+        EXPLOSION_PARTICLES_SUPPRESSED,
+        /** Primed TNT draws (per frame, summed). */
+        TNT_RENDERED,
+        /** Primed TNT draws dropped by the cap (the farthest ones). */
+        TNT_CULLED,
+        /** Falling block draws (per frame, summed). */
+        FALLING_RENDERED,
+        /** Falling block draws dropped by the cap (the farthest ones). */
+        FALLING_CULLED,
         /** Dust particles we did not spawn. */
         DUST_SUPPRESSED,
         /** Dust particles we let through. */

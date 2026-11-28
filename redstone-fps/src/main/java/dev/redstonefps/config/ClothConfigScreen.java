@@ -146,6 +146,24 @@ public final class ClothConfigScreen {
                 .setDefaultValue(defaults.item.disableBobbing).setTooltip(t("item.disableBobbing.tooltip"))
                 .setSaveConsumer(v -> cfg.item.disableBobbing = v).build());
 
+        // ---- #7 TNT and slime contraptions ----
+        ConfigCategory tnt = builder.getOrCreateCategory(t("category.tnt"));
+        tnt.addEntry(e.startBooleanToggle(t("tnt.enabled"), cfg.tnt.enabled)
+                .setDefaultValue(defaults.tnt.enabled).setTooltip(t("tnt.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.tnt.enabled = v).build());
+        tnt.addEntry(e.startIntSlider(t("tnt.maxExplosionParticlesPerTick"), cfg.tnt.maxExplosionParticlesPerTick, 0, 512)
+                .setDefaultValue(defaults.tnt.maxExplosionParticlesPerTick).setTooltip(t("tnt.maxExplosionParticlesPerTick.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.tnt.maxExplosionParticlesPerTick = v).build());
+        tnt.addEntry(e.startIntSlider(t("tnt.maxPrimedTnt"), cfg.tnt.maxPrimedTnt, 0, 1024)
+                .setDefaultValue(defaults.tnt.maxPrimedTnt).setTooltip(t("tnt.maxPrimedTnt.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.tnt.maxPrimedTnt = v).build());
+        tnt.addEntry(e.startIntSlider(t("tnt.maxFallingBlocks"), cfg.tnt.maxFallingBlocks, 0, 2048)
+                .setDefaultValue(defaults.tnt.maxFallingBlocks).setTooltip(t("tnt.maxFallingBlocks.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.tnt.maxFallingBlocks = v).build());
+
         // ---- #4 Redstone dust particles ----
         ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
         dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)

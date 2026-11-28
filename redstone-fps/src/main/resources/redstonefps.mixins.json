@@ -17,7 +17,11 @@
     "piston.LevelExtractorPistonMixin",
     "piston.PistonHeadRendererMixin",
     "sound.ClientLevelSoundMixin",
-    "sound.ClientPacketListenerMixin"
+    "sound.ClientPacketListenerMixin",
+    "tnt.ClientExplosionTrackerMixin",
+    "tnt.ClientPacketListenerExplosionMixin",
+    "tnt.HugeExplosionSeedParticleMixin",
+    "tnt.LevelExtractorTntMixin"
   ],
   "injectors": {
     "defaultRequire": 0

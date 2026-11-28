@@ -186,6 +186,9 @@ Rig 5b: falling blocks, 400 sand blocks dropped from 30 blocks up (repeat as nee
 ```
 
 **Viewpoint:** `/tp @s 8 -50 -52 0 25` for the TNT tank, `/tp @s 30 -45 -80 0 20` for the sand.
+The automated test watches both at once from `/tp @s 18 -35 -82 0 35` (stand on a block,
+e.g. `/fill 16 -36 -84 20 -36 -80 glass`), refilling the dispensers and dropping sand again for
+each measurement.
 
 ## 3. How to measure
 

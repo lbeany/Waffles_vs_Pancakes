@@ -10,6 +10,7 @@ import dev.redstonefps.core.Stats.Counter;
 import dev.redstonefps.item.ItemEntityLimiter;
 import dev.redstonefps.light.LightUpdateBatcher;
 import dev.redstonefps.piston.MovingBlockLimiter;
+import dev.redstonefps.tnt.TntLimiter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugEntryCategory;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
@@ -102,10 +103,16 @@ public final class RedstoneFpsDebugEntry implements DebugScreenEntry {
                 Stats.perSecond(Counter.ITEMS_GROUPED),
                 Stats.perSecond(Counter.ITEMS_CULLED_DISTANCE),
                 Stats.perSecond(Counter.ITEMS_CULLED_LIMIT)));
+        lines.add(String.format("Explosion particles/s: %d shown, %d suppressed | TNT drawn %d (%d culled/s) | falling blocks drawn %d (%d culled/s)",
+                Stats.perSecond(Counter.EXPLOSION_PARTICLES_SHOWN),
+                Stats.perSecond(Counter.EXPLOSION_PARTICLES_SUPPRESSED),
+                TntLimiter.lastFrameTnt(),
+                Stats.perSecond(Counter.TNT_CULLED),
+                TntLimiter.lastFrameFalling(),
+                Stats.perSecond(Counter.FALLING_CULLED)));
         lines.add(String.format("Dust particles/s: %d shown, %d suppressed",
                 Stats.perSecond(Counter.DUST_SPAWNED),
                 Stats.perSecond(Counter.DUST_SUPPRESSED)));
-        // TNT and falling blocks: added with feature #7.
 
         for (Feature f : Feature.values()) {
             if (!f.healthy()) lines.add("! " + f.displayName + " disabled (mixin failed, see log)");

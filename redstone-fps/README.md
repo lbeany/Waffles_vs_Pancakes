@@ -22,7 +22,7 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 | 3 | Piston / moving block rendering | **Done**, tested in game (vanilla + Sodium), nearest-first verified per frame |
 | 5 | Rapid-toggle sound and particle spam | **Done**, tested in game (vanilla + Sodium) |
 | 6 | Item entity rendering (hide all by default; grouping, cap, distance, no bobbing) | **Done**, tested in game (vanilla + Sodium) |
-| 7 | TNT and slime contraptions | Planned (next) |
+| 7 | TNT and slime contraptions | **Done**, tested in game (vanilla + Sodium), nearest-first verified per frame |
 | – | F3 overlay, A/B keybind, config screen, fail-safe mixins | **Done** (grows with each feature) |
 
 ## Versions
@@ -178,6 +178,24 @@ models. Item farms and dropper/hopper contraptions can keep thousands around.
   after the `extractVisibleEntities` call in `extract`, on the frame's entity render state list.
   Sodium does not replace entity extraction.
 
+### #7 TNT and slime contraptions
+
+TNT dupers, world eaters and sand/gravel/concrete machines put hundreds of primed TNT and falling
+block entities on screen, and every explosion spawns a burst of particles.
+
+- **Explosion particles (`maxExplosionParticlesPerTick`):** an explosion spawns a blast particle
+  (`ClientPacketListener.handleExplosion`), then debris particles over the following ticks
+  (`ClientExplosionTracker`), and big explosions an emitter that spawns more puffs for several
+  ticks (`HugeExplosionSeedParticle`). All three share one budget per client tick, world-wide.
+  Over budget, further explosion particles that tick are skipped. Explosion sounds, knockback
+  and all other particles are untouched.
+- **Primed TNT / falling blocks (`maxPrimedTnt`, `maxFallingBlocks`):** right after the frame's
+  entities are extracted, the primed TNT and falling block render states are each trimmed to the
+  nearest N, before anything is drawn (same hook point as #6). The in-game test checks that no
+  drawn one is ever farther than a dropped one.
+- Rendering only: fuses, explosions, block damage, falling and landing all happen exactly as in
+  vanilla.
+
 ### #4 Redstone dust particles
 
 Powered dust spawns particles from `RedstoneWireBlock.animateTick`, a client-only display hook.
@@ -224,6 +242,10 @@ Changes apply instantly.
 | `item.groupDistance` | `1` | 1–4 | Grouping cell size (blocks) |
 | `item.showCountLabel` | `true` | | "xN" label above grouped stacks |
 | `item.disableBobbing` | `false` | | Draw items without bobbing/spinning |
+| `tnt.enabled` | `true` | | Feature #7 on/off |
+| `tnt.maxExplosionParticlesPerTick` | `64` | 0–512 (file: ≤4096; 0 = no cap) | Explosion particles per client tick, world-wide |
+| `tnt.maxPrimedTnt` | `64` | 0–1024 (file: ≤4096; 0 = no limit) | Primed TNT drawn per frame, nearest first |
+| `tnt.maxFallingBlocks` | `128` | 0–2048 (file: ≤4096; 0 = no limit) | Falling blocks drawn per frame, nearest first |
 | `dust.enabled` | `true` | | Feature #4 on/off (off = vanilla particles) |
 | `dust.disableCompletely` | `false` | | No dust particles at all |
 | `dust.spawnChancePercent` | `50` | 0–100 | Percent of dust particles kept |
@@ -240,6 +262,7 @@ Changes apply instantly.
   - `Toggle sounds/s`: requested, muted by the per-block limit, muted by the per-tick cap; toggle
     particles shown / suppressed
   - `Item entities/s`: drawn (and in the last frame), hidden, grouped, culled by distance, over the cap
+  - `Explosion particles/s`: shown / suppressed; primed TNT and falling blocks drawn (last frame) and culled/s
   - `Dust particles/s`: shown / suppressed
   - a warning line for any feature disabled by the fail-safe
 
@@ -280,6 +303,7 @@ redstone-fps/
 │   ├── piston/     #3 MovingBlockLimiter
 │   ├── sound/      #5 ToggleEffectLimiter
 │   ├── item/       #6 ItemEntityLimiter
+│   ├── tnt/        #7 TntLimiter
 │   ├── particle/   #4 DustParticleLimiter
 │   └── mixin/
 │       ├── chunk/     ClientLevelMixin, LevelExtractorMixin
@@ -287,6 +311,8 @@ redstone-fps/
 │       ├── piston/    BlockEntityRenderDispatcherMixin, LevelExtractorPistonMixin, PistonHeadRendererMixin
 │       ├── sound/     ClientLevelSoundMixin, ClientPacketListenerMixin
 │       ├── item/      LevelExtractorItemMixin
+│       ├── tnt/       ClientPacketListenerExplosionMixin, ClientExplosionTrackerMixin,
+│       │              HugeExplosionSeedParticleMixin, LevelExtractorTntMixin
 │       ├── particle/  RedstoneWireBlockMixin
 │       └── debug/     LevelExtractorStatsMixin
 ├── src/test/       JUnit tests for the shared limiter (./gradlew test)
@@ -294,7 +320,7 @@ redstone-fps/
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-Planned packages: `tnt/` (#7),
+All seven feature packages are in place,
 each with a matching `mixin/<name>/` package.
 
 ## Testing done
@@ -358,6 +384,18 @@ each with a matching `mixin/<name>/` package.
   render distance 4:          0 drawn                               0 drawn
   ```
 
+  TNT and falling blocks (rig 5 refilled + rig 5b sand rain, viewed from above, each setting on
+  its own):
+
+  ```
+                              vanilla                                 Sodium
+  no limits:                  2204 expl. particles/s,                 2054 expl. particles/s,
+                              224 TNT + 400 falling per frame         224 TNT + 400 falling per frame
+  caps 10/tick, 10, 20:       max 10 particles/tick, 10 TNT,          max 10 particles/tick, 10 TNT,
+                              20 falling; nearest first 24/24         20 falling; nearest first 25/25
+  mod OFF:                    nothing limited                         nothing limited
+  ```
+
 ## Known limitations
 
 - **Visual latency is the trade-off.** Fast redstone in a throttled section looks up to
@@ -383,6 +421,9 @@ each with a matching `mixin/<name>/` package.
   items in the same cell, so two identical items on either side of a cell border stay separate.
   The cap and grouping save drawing; extraction still runs for items that are not hidden or out
   of range.
+- **#7 thins out explosions and hides far TNT / falling blocks.** With many simultaneous
+  explosions, some (or most) blasts show fewer particles. Over the caps, the farthest primed TNT
+  and falling blocks are not drawn while they exist. Set the sliders to 0 for vanilla visuals.
 - Mods that replace the light engine and remove the `checkBlock` call in
   `LevelChunk.setBlockState` disable feature #2 through the fail-safe (logged, nothing breaks).
 - Rebuilds are counted when a section is marked dirty. With Sodium, some of Sodium's internal
