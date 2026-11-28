@@ -62,6 +62,15 @@ final class TestRigs {
             "setblock 41 -60 0 air",
             "fill 60 -61 -5 69 -60 4 grass_block");
 
+    /**
+     * Rig 3: piston wall. 100 pistons facing up, each on its own vertical observer clock, so the
+     * piston heads extend and retract all the time (each moving head is a moving block).
+     */
+    static final List<String> PISTON_WALL = List.of(
+            "fill 26 -61 0 35 -61 9 observer[facing=up]",
+            "fill 26 -60 0 35 -60 9 observer[facing=down]",
+            "fill 26 -59 0 35 -59 9 piston[facing=up]");
+
     /** Rig 4: item spam. 16 droppers fed by a vertical observer clock, each holding 9 item types. */
     static final List<String> ITEM_SPAMMER = List.of(
             "fill 0 -61 -30 15 -61 -30 observer[facing=up]",

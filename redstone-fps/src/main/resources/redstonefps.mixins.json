@@ -11,7 +11,10 @@
     "light.ClientChunkCacheMixin",
     "light.ClientLevelLightMixin",
     "light.LevelChunkMixin",
-    "particle.RedstoneWireBlockMixin"
+    "particle.RedstoneWireBlockMixin",
+    "piston.BlockEntityRenderDispatcherMixin",
+    "piston.LevelExtractorPistonMixin",
+    "piston.PistonHeadRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 0

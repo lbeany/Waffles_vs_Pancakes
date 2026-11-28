@@ -8,6 +8,7 @@ import dev.redstonefps.core.Log;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.core.Stats.Counter;
 import dev.redstonefps.light.LightUpdateBatcher;
+import dev.redstonefps.piston.MovingBlockLimiter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.debug.DebugEntryCategory;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
@@ -81,10 +82,16 @@ public final class RedstoneFpsDebugEntry implements DebugScreenEntry {
         lines.add(String.format("Light section changes/s: %d (%d rebuilds throttled)",
                 Stats.perSecond(Counter.LIGHT_SECTION_CHANGED),
                 Stats.perSecond(Counter.LIGHT_REBUILD_THROTTLED)));
+        lines.add(String.format("Moving block draws/s: %d drawn (%d last frame), %d culled far, %d culled over limit, %d snapped",
+                Stats.perSecond(Counter.MOVING_RENDERED),
+                MovingBlockLimiter.lastFrameRendered(),
+                Stats.perSecond(Counter.MOVING_CULLED_DISTANCE),
+                Stats.perSecond(Counter.MOVING_CULLED_LIMIT),
+                Stats.perSecond(Counter.MOVING_SNAPPED)));
         lines.add(String.format("Dust particles/s: %d shown, %d suppressed",
                 Stats.perSecond(Counter.DUST_SPAWNED),
                 Stats.perSecond(Counter.DUST_SUPPRESSED)));
-        // Moving blocks, sounds, item grouping, TNT: added with features #3, #5, #6, #7.
+        // Sounds, item grouping, TNT: added with features #5, #6, #7.
 
         for (Feature f : Feature.values()) {
             if (!f.healthy()) lines.add("! " + f.displayName + " disabled (mixin failed, see log)");

@@ -19,8 +19,8 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 | 1 | Chunk section rebuild throttling (fast clocks) | **Done**, tested in game (vanilla + Sodium) |
 | 4 | Redstone dust particles | **Done**, tested in game (vanilla + Sodium) |
 | 2 | Light update batching | **Done**, tested in game (vanilla + Sodium), lighting verified against the server |
-| 3 | Piston / moving block rendering | Planned (next) |
-| 5 | Rapid-toggle sound and particle spam | Planned |
+| 3 | Piston / moving block rendering | **Done**, tested in game (vanilla + Sodium), nearest-first verified per frame |
+| 5 | Rapid-toggle sound and particle spam | Planned (next) |
 | 6 | Item entity rendering (grouping) | Planned |
 | 7 | TNT and slime contraptions | Planned |
 | – | F3 overlay, A/B keybind, config screen, fail-safe mixins | **Done** (grows with each feature) |
@@ -110,6 +110,29 @@ toggle.
   `ClientLevel.update` (light pass boundaries), `ClientChunkCache.onLightUpdate →
   LevelExtractor.setSectionDirty` (wrapped). Sodium touches none of them.
 
+### #3 Piston / moving block rendering
+
+While pistons move, every moved block (and each piston head) is a `PistonMovingBlockEntity`.
+Unlike terrain, these are meshed and drawn one by one every frame, sliding between start and end.
+Flying machines, piston walls and slime contraptions can put thousands on screen.
+
+- **Distance cutoff (`cullDistance`):** moving blocks farther away are not extracted at all. They
+  reappear as normal terrain as soon as they stop (a move lasts 2–3 ticks).
+- **Count cap (`maxRendered`), nearest first:** after the frame's block entities have been
+  extracted, the moving block render states are trimmed to the nearest N. This happens before
+  anything is meshed or drawn. The cut is exact for the current frame; the in-game test checks
+  every capped frame and finds no frame where a drawn block is farther than a dropped one.
+- **Simplified drawing (`simplifyDistance`) and `snapAnimation`:** moving blocks are drawn at
+  their final position (offset 0, progress 1) instead of sliding. Beyond `simplifyDistance` by
+  default, or everywhere with `snapAnimation`.
+- **Hooks:** `BlockEntityRenderDispatcher.tryExtractRenderState → renderer.shouldRender` (cutoff),
+  `LevelExtractor.extract` right after the `extractVisibleBlockEntities` call (cap), and the
+  offset/progress reads in `PistonHeadRenderer.extractRenderState` (snap). Sodium extracts block
+  entities through the same dispatcher into the same list, and the cap hooks the *call site*,
+  which still runs when Sodium replaces that method's body. No Sodium special case.
+- Rendering only: the block entities, the movement itself, collisions and entity pushing are
+  untouched.
+
 ### #4 Redstone dust particles
 
 Powered dust spawns particles from `RedstoneWireBlock.animateTick`, a client-only display hook.
@@ -138,6 +161,11 @@ Changes apply instantly.
 | `light.offscreenMultiplier` | `2` | 1–10 | Light sources whose light area is off screen wait delay × this |
 | `light.maxChecksPerPass` | `256` | 1–2048 (file: ≤4096) | Deferred light checks released per light pass |
 | `light.throttleLightRebuilds` | `true` | | Rate-limit light-driven section rebuilds (uses `chunk.minIntervalMs`) |
+| `piston.enabled` | `true` | | Feature #3 on/off |
+| `piston.maxRendered` | `256` | 0–2048 (file: ≤4096; 0 = no limit) | Moving blocks drawn per frame, nearest first |
+| `piston.cullDistance` | `48` | 8–64 | Moving blocks farther than this (blocks) are not drawn. Vanilla's limit is 64 |
+| `piston.simplifyDistance` | `24` | 0–64 (0 = never) | Beyond this, moving blocks are drawn at their final position |
+| `piston.snapAnimation` | `false` | | Skip the extend/retract animation everywhere |
 | `dust.enabled` | `true` | | Feature #4 on/off (off = vanilla particles) |
 | `dust.disableCompletely` | `false` | | No dust particles at all |
 | `dust.spawnChancePercent` | `50` | 0–100 | Percent of dust particles kept |
@@ -150,6 +178,7 @@ Changes apply instantly.
   - `Redstone sections/s`: rebuilt immediately / throttled (merged) / released later / pending now
   - `Light sources/s`: toggles → light checks actually computed (now + released later), batched, pending
   - `Light section changes/s`: sections whose light changed, and how many rebuilds were throttled
+  - `Moving block draws/s`: drawn (and in the last frame), culled by distance, dropped by the cap, snapped
   - `Dust particles/s`: shown / suppressed
   - a warning line for any feature disabled by the fail-safe
 
@@ -187,10 +216,12 @@ redstone-fps/
 │   ├── debug/      RedstoneFpsDebugEntry (F3)
 │   ├── chunk/      #1 ChunkRebuildThrottle
 │   ├── light/      #2 LightUpdateBatcher
+│   ├── piston/     #3 MovingBlockLimiter
 │   ├── particle/   #4 DustParticleLimiter
 │   └── mixin/
 │       ├── chunk/     ClientLevelMixin, LevelExtractorMixin
 │       ├── light/     LevelChunkMixin, ClientLevelLightMixin, ClientChunkCacheMixin
+│       ├── piston/    BlockEntityRenderDispatcherMixin, LevelExtractorPistonMixin, PistonHeadRendererMixin
 │       ├── particle/  RedstoneWireBlockMixin
 │       └── debug/     LevelExtractorStatsMixin
 ├── src/test/       JUnit tests for the shared limiter (./gradlew test)
@@ -198,7 +229,7 @@ redstone-fps/
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-Planned packages: `piston/` (#3), `sound/` (#5), `item/` (#6), `tnt/` (#7),
+Planned packages: `sound/` (#5), `item/` (#6), `tnt/` (#7),
 each with a matching `mixin/<name>/` package.
 
 ## Testing done
@@ -227,12 +258,27 @@ each with a matching `mixin/<name>/` package.
   In the slow test client the game runs below 20 ticks/s, so the bulbs toggle less often than
   on real hardware. At a full 20 TPS each bulb toggles 5×/s and the 400 ms delay halves its checks.
 
+  Moving blocks (rig 3, a 100-piston wall 25–40 blocks away, each limit tested on its own):
+
+  ```
+                      vanilla                                   Sodium
+  no limits:          1440 draws/s, 100 per frame               2064 draws/s, 100 per frame
+  cap 10:             max 10 per frame, nearest first 35/35     max 10 per frame, nearest first 39/39
+  cutoff 16 blocks:   0 drawn, 1797/s culled                    0 drawn, 2349/s culled
+  snap:               every draw snapped (1488/s)               every draw snapped (2377/s)
+  ```
+
 ## Known limitations
 
 - **Visual latency is the trade-off.** Fast redstone in a throttled section looks up to
   `minIntervalMs` behind (× `offscreenMultiplier` off screen). Logic, timing and what the server
   sees are unaffected. Set `minIntervalMs` to 0 for a build where you need frame-exact visuals.
-- Only signal-property changes are throttled. Pistons and moving blocks are #3.
+- Only signal-property changes are throttled by #1. Pistons are covered by #3.
+- **#3 hides or simplifies moving blocks, by design.** Beyond `cullDistance` a moving block is
+  invisible for the 2–3 ticks it moves. Over the cap, the farthest ones are. Beyond
+  `simplifyDistance` they jump instead of sliding. Close up and under the cap, everything looks
+  vanilla. The cap saves meshing and drawing; the (cheap) extraction still runs for every moving
+  block within the cutoff.
 - **Light can lag the lamp texture.** A rapidly blinking light source's glow can be up to
   `light.delayMs` (× `offscreenMultiplier` off screen) behind its texture. Light that changes
   because a block was placed or broken is never delayed. Light sources toggling slower than the

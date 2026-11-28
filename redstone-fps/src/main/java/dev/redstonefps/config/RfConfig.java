@@ -66,6 +66,22 @@ public final class RfConfig {
         public boolean throttleLightRebuilds = true;
     }
 
+    // ---- #3 piston / moving block rendering --------------------------------------------------
+
+    public Piston piston = new Piston();
+
+    public static final class Piston {
+        public boolean enabled = true;
+        /** At most this many moving blocks are drawn per frame, nearest first (0 = no limit). */
+        public int maxRendered = 256;
+        /** Moving blocks farther than this (blocks) are not drawn. Vanilla's own limit is 64. */
+        public int cullDistance = 48;
+        /** Skip the extend/retract animation everywhere: draw moving blocks at their final position. */
+        public boolean snapAnimation = false;
+        /** Beyond this distance (blocks) moving blocks are drawn simplified (snapped, no animation). 0 = never. */
+        public int simplifyDistance = 24;
+    }
+
     // ---- #4 redstone dust particles ----------------------------------------------------------
 
     public Dust dust = new Dust();
@@ -135,6 +151,11 @@ public final class RfConfig {
         light.delayMs = clamp(light.delayMs, 0, 1000);
         light.offscreenMultiplier = clamp(light.offscreenMultiplier, 1, 10);
         light.maxChecksPerPass = clamp(light.maxChecksPerPass, 1, 4096);
+
+        if (piston == null) piston = new Piston();
+        piston.maxRendered = clamp(piston.maxRendered, 0, 4096);
+        piston.cullDistance = clamp(piston.cullDistance, 8, 64);
+        piston.simplifyDistance = clamp(piston.simplifyDistance, 0, 64);
 
         if (dust == null) dust = new Dust();
         dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);

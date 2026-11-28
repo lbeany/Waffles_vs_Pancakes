@@ -74,6 +74,27 @@ public final class ClothConfigScreen {
                 .setDefaultValue(defaults.light.throttleLightRebuilds).setTooltip(t("light.throttleLightRebuilds.tooltip"))
                 .setSaveConsumer(v -> cfg.light.throttleLightRebuilds = v).build());
 
+        // ---- #3 Piston / moving blocks ----
+        ConfigCategory piston = builder.getOrCreateCategory(t("category.piston"));
+        piston.addEntry(e.startBooleanToggle(t("piston.enabled"), cfg.piston.enabled)
+                .setDefaultValue(defaults.piston.enabled).setTooltip(t("piston.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.piston.enabled = v).build());
+        piston.addEntry(e.startIntSlider(t("piston.maxRendered"), cfg.piston.maxRendered, 0, 2048)
+                .setDefaultValue(defaults.piston.maxRendered).setTooltip(t("piston.maxRendered.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.piston.maxRendered = v).build());
+        piston.addEntry(e.startIntSlider(t("piston.cullDistance"), cfg.piston.cullDistance, 8, 64)
+                .setDefaultValue(defaults.piston.cullDistance).setTooltip(t("piston.cullDistance.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " blocks"))
+                .setSaveConsumer(v -> cfg.piston.cullDistance = v).build());
+        piston.addEntry(e.startIntSlider(t("piston.simplifyDistance"), cfg.piston.simplifyDistance, 0, 64)
+                .setDefaultValue(defaults.piston.simplifyDistance).setTooltip(t("piston.simplifyDistance.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("never") : Component.literal(v + " blocks"))
+                .setSaveConsumer(v -> cfg.piston.simplifyDistance = v).build());
+        piston.addEntry(e.startBooleanToggle(t("piston.snapAnimation"), cfg.piston.snapAnimation)
+                .setDefaultValue(defaults.piston.snapAnimation).setTooltip(t("piston.snapAnimation.tooltip"))
+                .setSaveConsumer(v -> cfg.piston.snapAnimation = v).build());
+
         // ---- #4 Redstone dust particles ----
         ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
         dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)

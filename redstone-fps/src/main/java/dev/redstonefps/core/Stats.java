@@ -36,6 +36,14 @@ public final class Stats {
         LIGHT_SECTION_CHANGED,
         /** Light-driven section rebuilds held back and merged into a later rebuild. */
         LIGHT_REBUILD_THROTTLED,
+        /** Moving block draws (one per moving block per frame). */
+        MOVING_RENDERED,
+        /** Moving block draws skipped because they were beyond the cull distance. */
+        MOVING_CULLED_DISTANCE,
+        /** Moving block draws dropped by the per-frame cap (the farthest ones). */
+        MOVING_CULLED_LIMIT,
+        /** Moving block draws snapped to their final position (no animation). */
+        MOVING_SNAPPED,
         /** Dust particles we did not spawn. */
         DUST_SUPPRESSED,
         /** Dust particles we let through. */

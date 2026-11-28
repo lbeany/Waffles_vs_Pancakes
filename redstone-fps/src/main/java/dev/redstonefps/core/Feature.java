@@ -24,6 +24,8 @@ public enum Feature {
     CHUNK_THROTTLE("chunk", "Chunk rebuild throttling", c -> c.chunk.enabled),
     /** #2 Light update batching. */
     LIGHT_BATCH("light", "Light update batching", c -> c.light.enabled),
+    /** #3 Piston / moving block rendering. */
+    MOVING_BLOCKS("piston", "Moving block rendering", c -> c.piston.enabled),
     /** #4 Redstone dust particles. */
     DUST_PARTICLES("particle", "Redstone dust particles", c -> c.dust.enabled),
     /** Measurement-only hooks used by the F3 entry; failure only hides a stat line. */

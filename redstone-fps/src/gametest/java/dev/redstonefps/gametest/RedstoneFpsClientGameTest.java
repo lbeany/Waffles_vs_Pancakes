@@ -4,6 +4,7 @@ import dev.redstonefps.config.RfConfig;
 import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.core.Stats.Counter;
+import dev.redstonefps.piston.MovingBlockLimiter;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -103,6 +104,9 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
             ctx.waitTicks(40); // > delay x offscreen multiplier, plus the lamps' 4-tick off delay
             assertLightMatchesServer(ctx, sp, new BlockPos(38, -62, -8), new BlockPos(72, -50, 8));
 
+            // ---- #3 moving blocks ----
+            testMovingBlocks(ctx, server);
+
             // ---- entity rigs from the test world doc ----
             run(server, TestRigs.ITEM_SPAMMER);
             run(server, TestRigs.TNT_SPAMMER);
@@ -137,6 +141,99 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
         }
         if (!(sawTrue && sawFalse)) throw new AssertionError(what + " at " + pos + " did not toggle");
         LOG.info("RESULT rig ok: {}", what);
+    }
+
+    /**
+     * Builds the piston wall (about 25-40 blocks from the camera) and checks the count cap, the
+     * distance cutoff and snapping, each in isolation.
+     */
+    private static void testMovingBlocks(ClientGameTestContext ctx, TestServerContext server) {
+        run(server, TestRigs.PISTON_WALL);
+        ctx.waitTicks(20);
+        RfConfig.Piston cfg = RfConfig.get().piston;
+        int savedMax = cfg.maxRendered, savedCull = cfg.cullDistance, savedSimplify = cfg.simplifyDistance;
+        try {
+            // Baseline: no limits.
+            setPiston(ctx, 0, 64, 0, false);
+            ctx.waitTicks(50); // > one full stats window in the new mode
+            long[] base = pistonStats(ctx);
+            int maxSeen = maxFrameRendered(ctx, 30);
+            LOG.info("RESULT pistons unlimited: drawn/s={} maxPerFrame={}", base[0], maxSeen);
+            if (base[0] == 0) throw new AssertionError("piston wall produced no moving block draws");
+
+            // Count cap.
+            setPiston(ctx, 10, 64, 0, false);
+            ctx.waitTicks(50); // > one full stats window in the new mode
+            long[] capped = pistonStats(ctx);
+            int maxCapped = maxFrameRendered(ctx, 30);
+            LOG.info("RESULT pistons cap 10: drawn/s={} culledLimit/s={} maxPerFrame={}", capped[0], capped[2], maxCapped);
+            if (capped[2] == 0) throw new AssertionError("count cap never culled");
+            if (maxCapped > 10) throw new AssertionError("count cap exceeded: " + maxCapped);
+            // Nearest first: in every frame the farthest drawn moving block is no farther than the
+            // nearest one the cap dropped.
+            int ordered = 0, frames = 0;
+            for (int i = 0; i < 40; i++) {
+                double[] o = ctx.computeOnClient(mc -> MovingBlockLimiter.lastFrameOrdering());
+                if (o[1] != Double.POSITIVE_INFINITY) {
+                    frames++;
+                    if (o[0] <= o[1] + 1e-6) ordered++;
+                }
+                ctx.waitTick();
+            }
+            LOG.info("RESULT pistons nearest-first: {} of {} capped frames ordered", ordered, frames);
+            if (frames == 0 || ordered < frames) throw new AssertionError("cap does not keep the nearest: " + ordered + "/" + frames);
+
+            // Distance cutoff (the wall is farther than 16 blocks).
+            setPiston(ctx, 0, 16, 0, false);
+            ctx.waitTicks(50); // > one full stats window in the new mode
+            long[] far = pistonStats(ctx);
+            LOG.info("RESULT pistons cull 16: drawn/s={} culledFar/s={}", far[0], far[1]);
+            if (far[1] == 0) throw new AssertionError("distance cutoff never culled");
+
+            // Snapping everywhere.
+            setPiston(ctx, 0, 64, 0, true);
+            ctx.waitTicks(50); // > one full stats window in the new mode
+            long[] snap = pistonStats(ctx);
+            LOG.info("RESULT pistons snap: drawn/s={} snapped/s={}", snap[0], snap[3]);
+            if (snap[3] == 0) throw new AssertionError("snap never applied");
+            ctx.takeScreenshot("redstonefps-pistons-snap");
+        } finally {
+            int m = savedMax, c = savedCull, sd = savedSimplify;
+            ctx.runOnClient(mc -> {
+                RfConfig.Piston p = RfConfig.get().piston;
+                p.maxRendered = m;
+                p.cullDistance = c;
+                p.simplifyDistance = sd;
+                p.snapAnimation = false;
+            });
+        }
+    }
+
+    private static void setPiston(ClientGameTestContext ctx, int max, int cull, int simplify, boolean snap) {
+        ctx.runOnClient(mc -> {
+            RfConfig.Piston p = RfConfig.get().piston;
+            p.maxRendered = max;
+            p.cullDistance = cull;
+            p.simplifyDistance = simplify;
+            p.snapAnimation = snap;
+        });
+    }
+
+    private static long[] pistonStats(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> new long[]{
+                Stats.perSecond(Counter.MOVING_RENDERED),
+                Stats.perSecond(Counter.MOVING_CULLED_DISTANCE),
+                Stats.perSecond(Counter.MOVING_CULLED_LIMIT),
+                Stats.perSecond(Counter.MOVING_SNAPPED)});
+    }
+
+    private static int maxFrameRendered(ClientGameTestContext ctx, int ticks) {
+        int max = 0;
+        for (int i = 0; i < ticks; i++) {
+            max = Math.max(max, ctx.computeOnClient(mc -> MovingBlockLimiter.lastFrameRendered()));
+            ctx.waitTick();
+        }
+        return max;
     }
 
     /** Compare client and server block light at every position in the box. */

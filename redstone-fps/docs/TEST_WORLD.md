@@ -101,7 +101,22 @@ rising edge, so each bulb toggles its light about 5 times per second (500 light 
 The automated test also stops rigs 2 and 2b this way, waits 2 s, and checks that the client's
 block light equals the server's at every position around both displays.
 
-### Rig 3: flying machines (feature #3, moving blocks)
+### Rig 3: piston wall (feature #3, moving blocks)
+
+100 pistons facing up, each on its own vertical observer clock, so all piston heads extend and
+retract constantly. Every moving head is a moving block entity (about 100 on screen at all times).
+
+```mcfunction
+/fill 26 -61 0 35 -61 9 observer[facing=up]
+/fill 26 -60 0 35 -60 9 observer[facing=down]
+/fill 26 -59 0 35 -59 9 piston[facing=up]
+```
+
+**Viewpoint:** the rigs 1/1b viewpoint (`/tp @s 8 -50 -12 0 20`) has the wall 25–40 blocks away,
+which is how the automated test uses it. Turn on F3 and watch "Moving block draws/s" while you
+change the #3 sliders. To stop it: `/fill 26 -61 0 35 -60 9 grass_block`.
+
+### Rig 3b: flying machines (feature #3, optional)
 
 Not command-built (pistons need a correctly ordered build). Use any standard one-way slime
 flying machine. For example, the common 2-piston engine: a sticky piston and a normal piston
