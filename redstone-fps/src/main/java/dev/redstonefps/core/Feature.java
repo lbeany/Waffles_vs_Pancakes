@@ -28,6 +28,8 @@ public enum Feature {
     MOVING_BLOCKS("piston", "Moving block rendering", c -> c.piston.enabled),
     /** #5 Rapid-toggle sound and particle spam. */
     TOGGLE_SPAM("sound", "Toggle sound/particle limits", c -> c.sound.enabled),
+    /** #6 Item entity rendering. */
+    ITEM_RENDERING("item", "Item entity rendering", c -> c.item.enabled),
     /** #4 Redstone dust particles. */
     DUST_PARTICLES("particle", "Redstone dust particles", c -> c.dust.enabled),
     /** Measurement-only hooks used by the F3 entry; failure only hides a stat line. */

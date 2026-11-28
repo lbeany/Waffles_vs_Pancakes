@@ -98,6 +98,28 @@ public final class RfConfig {
         public int particleMinIntervalMs = 250;
     }
 
+    // ---- #6 item entity rendering -----------------------------------------------------------
+
+    public Item item = new Item();
+
+    public static final class Item {
+        public boolean enabled = true;
+        /** Do not draw dropped item entities at all (rendering only: pickup, hoppers etc. unchanged). */
+        public boolean hideAll = true;
+        /** When not hidden: items farther than this (blocks) are not drawn. */
+        public int renderDistance = 32;
+        /** When not hidden: at most this many item stacks/groups drawn per frame, nearest first (0 = no limit). */
+        public int maxRendered = 256;
+        /** When not hidden: draw identical items lying close together as one stack with a count label. */
+        public boolean groupItems = true;
+        /** Items within the same cell of this size (blocks) are grouped. */
+        public int groupDistance = 1;
+        /** Show the "xN" count label above grouped stacks. */
+        public boolean showCountLabel = true;
+        /** Draw items still: no bobbing, no spinning. */
+        public boolean disableBobbing = false;
+    }
+
     // ---- #4 redstone dust particles ----------------------------------------------------------
 
     public Dust dust = new Dust();
@@ -177,6 +199,11 @@ public final class RfConfig {
         sound.minIntervalMs = clamp(sound.minIntervalMs, 0, 2000);
         sound.maxSoundsPerTick = clamp(sound.maxSoundsPerTick, 0, 256);
         sound.particleMinIntervalMs = clamp(sound.particleMinIntervalMs, 0, 2000);
+
+        if (item == null) item = new Item();
+        item.renderDistance = clamp(item.renderDistance, 4, 128);
+        item.maxRendered = clamp(item.maxRendered, 0, 4096);
+        item.groupDistance = clamp(item.groupDistance, 1, 4);
 
         if (dust == null) dust = new Dust();
         dust.spawnChancePercent = clamp(dust.spawnChancePercent, 0, 100);

@@ -54,6 +54,16 @@ public final class Stats {
         TOGGLE_PARTICLES_SHOWN,
         /** Particles from block/level events (toggles) that were suppressed. */
         TOGGLE_PARTICLES_SUPPRESSED,
+        /** Item entity draws (stacks or groups) per frame, summed. */
+        ITEMS_RENDERED,
+        /** Item entities not drawn because "hide all item entities" is on. */
+        ITEMS_HIDDEN,
+        /** Item entities not drawn because they were beyond the render distance. */
+        ITEMS_CULLED_DISTANCE,
+        /** Item entities merged into a nearby identical stack (drawn once, with a count). */
+        ITEMS_GROUPED,
+        /** Item stacks/groups dropped by the per-frame cap (the farthest ones). */
+        ITEMS_CULLED_LIMIT,
         /** Dust particles we did not spawn. */
         DUST_SUPPRESSED,
         /** Dust particles we let through. */

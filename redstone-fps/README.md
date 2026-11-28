@@ -21,8 +21,8 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 | 2 | Light update batching | **Done**, tested in game (vanilla + Sodium), lighting verified against the server |
 | 3 | Piston / moving block rendering | **Done**, tested in game (vanilla + Sodium), nearest-first verified per frame |
 | 5 | Rapid-toggle sound and particle spam | **Done**, tested in game (vanilla + Sodium) |
-| 6 | Item entity rendering (grouping) | Planned (next) |
-| 7 | TNT and slime contraptions | Planned |
+| 6 | Item entity rendering (hide all by default; grouping, cap, distance, no bobbing) | **Done**, tested in game (vanilla + Sodium) |
+| 7 | TNT and slime contraptions | Planned (next) |
 | – | F3 overlay, A/B keybind, config screen, fail-safe mixins | **Done** (grows with each feature) |
 
 ## Versions
@@ -157,6 +157,27 @@ channel and mixing time. Observers are silent; they make the blocks they power s
   LevelEventHandler.levelEvent`. The events themselves (e.g. a piston starting to move) always run
   in full; only their sound/particle output is limited.
 
+### #6 Item entity rendering
+
+Every dropped item is an entity that is extracted and drawn every frame, as up to five item
+models. Item farms and dropper/hopper contraptions can keep thousands around.
+
+- **Hide all item entities (`hideAll`, on by default):** dropped items are not drawn at all.
+  They are skipped *before* extraction, so neither extraction nor drawing is paid. The entities
+  still exist: you can pick them up, hoppers collect them, they despawn normally. The in-game test
+  confirms the client still has every item entity while none is drawn.
+- With `hideAll` off:
+  - **Grouping:** identical items (same item and components) lying in the same cell
+    (`groupDistance`, default 1 block) are drawn once, as a bigger stack with an "xN" label showing
+    the total count.
+  - **Cap:** at most `maxRendered` stacks/groups per frame, nearest first.
+  - **Render distance:** items farther than `renderDistance` are not drawn.
+  - **No bobbing/spinning:** `disableBobbing` draws items still.
+- **Hooks:** in `LevelExtractor.extractVisibleEntities`, the `isEntityVisible` call (hide/distance)
+  and the `extractEntity` call (record item states, no bobbing). Grouping and the cap run right
+  after the `extractVisibleEntities` call in `extract`, on the frame's entity render state list.
+  Sodium does not replace entity extraction.
+
 ### #4 Redstone dust particles
 
 Powered dust spawns particles from `RedstoneWireBlock.animateTick`, a client-only display hook.
@@ -195,6 +216,14 @@ Changes apply instantly.
 | `sound.maxSoundsPerTick` | `16` | 0–128 (file: ≤256; 0 = no cap) | Toggle sounds started per client tick, world-wide |
 | `sound.limitParticles` | `true` | | Also limit particles spawned by block toggles |
 | `sound.particleMinIntervalMs` | `250` | 0–1000 (file: ≤2000) | Toggle particles per block position per interval |
+| `item.enabled` | `true` | | Feature #6 on/off (off = vanilla item rendering) |
+| `item.hideAll` | `true` | | Do not draw item entities at all. Turn off to use the options below |
+| `item.renderDistance` | `32` | 4–128 | Items farther than this (blocks) are not drawn |
+| `item.maxRendered` | `256` | 0–2048 (file: ≤4096; 0 = no limit) | Item stacks/groups drawn per frame, nearest first |
+| `item.groupItems` | `true` | | Draw identical nearby items as one stack |
+| `item.groupDistance` | `1` | 1–4 | Grouping cell size (blocks) |
+| `item.showCountLabel` | `true` | | "xN" label above grouped stacks |
+| `item.disableBobbing` | `false` | | Draw items without bobbing/spinning |
 | `dust.enabled` | `true` | | Feature #4 on/off (off = vanilla particles) |
 | `dust.disableCompletely` | `false` | | No dust particles at all |
 | `dust.spawnChancePercent` | `50` | 0–100 | Percent of dust particles kept |
@@ -210,6 +239,7 @@ Changes apply instantly.
   - `Moving block draws/s`: drawn (and in the last frame), culled by distance, dropped by the cap, snapped
   - `Toggle sounds/s`: requested, muted by the per-block limit, muted by the per-tick cap; toggle
     particles shown / suppressed
+  - `Item entities/s`: drawn (and in the last frame), hidden, grouped, culled by distance, over the cap
   - `Dust particles/s`: shown / suppressed
   - a warning line for any feature disabled by the fail-safe
 
@@ -249,12 +279,14 @@ redstone-fps/
 │   ├── light/      #2 LightUpdateBatcher
 │   ├── piston/     #3 MovingBlockLimiter
 │   ├── sound/      #5 ToggleEffectLimiter
+│   ├── item/       #6 ItemEntityLimiter
 │   ├── particle/   #4 DustParticleLimiter
 │   └── mixin/
 │       ├── chunk/     ClientLevelMixin, LevelExtractorMixin
 │       ├── light/     LevelChunkMixin, ClientLevelLightMixin, ClientChunkCacheMixin
 │       ├── piston/    BlockEntityRenderDispatcherMixin, LevelExtractorPistonMixin, PistonHeadRendererMixin
 │       ├── sound/     ClientLevelSoundMixin, ClientPacketListenerMixin
+│       ├── item/      LevelExtractorItemMixin
 │       ├── particle/  RedstoneWireBlockMixin
 │       └── debug/     LevelExtractorStatsMixin
 ├── src/test/       JUnit tests for the shared limiter (./gradlew test)
@@ -262,7 +294,7 @@ redstone-fps/
 └── docs/TEST_WORLD.md   how to build the benchmark world
 ```
 
-Planned packages: `item/` (#6), `tnt/` (#7),
+Planned packages: `tnt/` (#7),
 each with a matching `mixin/<name>/` package.
 
 ## Testing done
@@ -315,6 +347,17 @@ each with a matching `mixin/<name>/` package.
   the particle limit is checked with 1 s. At a real 20 TPS the note blocks fire every 200 ms
   and the default limit halves them.
 
+  Item entities (rig 4 seen from its viewpoint, ~140-220 items in view, each setting on its own):
+
+  ```
+                              vanilla                               Sodium
+  hide all (default):         0 drawn, 3058/s hidden                0 drawn, 3433/s hidden
+  mod OFF:                    225 per frame drawn                   213 per frame drawn
+  grouping (hideAll off):     179 per frame, 792/s merged           173 per frame, 870/s merged
+  cap 20:                     max 20 per frame                      max 20 per frame
+  render distance 4:          0 drawn                               0 drawn
+  ```
+
 ## Known limitations
 
 - **Visual latency is the trade-off.** Fast redstone in a throttled section looks up to
@@ -335,6 +378,11 @@ each with a matching `mixin/<name>/` package.
   instead of every toggle, and the per-tick cap can mute distant toggles while many play at
   once. Player-caused toggles at normal speed are unaffected. Set `sound.minIntervalMs` to 0
   and `maxSoundsPerTick` to 0 to switch both limits off.
+- **#6 hides dropped items by default**, as requested. You will not see items on the ground
+  (including your own drops) until you turn `item.hideAll` off or press `]`. Grouping only merges
+  items in the same cell, so two identical items on either side of a cell border stay separate.
+  The cap and grouping save drawing; extraction still runs for items that are not hidden or out
+  of range.
 - Mods that replace the light engine and remove the `checkBlock` call in
   `LevelChunk.setBlockState` disable feature #2 through the fail-safe (logged, nothing breaks).
 - Rebuilds are counted when a section is marked dirty. With Sodium, some of Sodium's internal

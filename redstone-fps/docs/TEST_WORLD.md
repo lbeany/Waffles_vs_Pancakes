@@ -159,7 +159,10 @@ merge), throw ~80 items/s into the air. About 9,000 items in total. Items despaw
 
 The dropper command is longer than the 256 characters chat allows. Paste it into a command
 block instead (`/give @s command_block`, place it, paste without the leading `/`, set it to
-"Always Active"), then break the block. Refill: trigger it again. **Viewpoint:** `/tp @s 8 -55 -18 180 30`.
+"Always Active"), then break the block. Refill: trigger it again.
+
+Note: the mod hides item entities by default (#6 `hideAll`). To compare grouping, the cap and
+render distance, turn `hideAll` off in the config; to compare with vanilla, press `]`. **Viewpoint:** `/tp @s 8 -55 -18 180 30`.
 
 ### Rig 5: TNT duper (feature #7, TNT entities and explosion particles)
 

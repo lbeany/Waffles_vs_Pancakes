@@ -116,6 +116,36 @@ public final class ClothConfigScreen {
                 .setTextGetter(v -> Component.literal(v + " ms"))
                 .setSaveConsumer(v -> cfg.sound.particleMinIntervalMs = v).build());
 
+        // ---- #6 Item entities ----
+        ConfigCategory item = builder.getOrCreateCategory(t("category.item"));
+        item.addEntry(e.startBooleanToggle(t("item.enabled"), cfg.item.enabled)
+                .setDefaultValue(defaults.item.enabled).setTooltip(t("item.enabled.tooltip"))
+                .setSaveConsumer(v -> cfg.item.enabled = v).build());
+        item.addEntry(e.startBooleanToggle(t("item.hideAll"), cfg.item.hideAll)
+                .setDefaultValue(defaults.item.hideAll).setTooltip(t("item.hideAll.tooltip"))
+                .setSaveConsumer(v -> cfg.item.hideAll = v).build());
+        item.addEntry(e.startIntSlider(t("item.renderDistance"), cfg.item.renderDistance, 4, 128)
+                .setDefaultValue(defaults.item.renderDistance).setTooltip(t("item.renderDistance.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " blocks"))
+                .setSaveConsumer(v -> cfg.item.renderDistance = v).build());
+        item.addEntry(e.startIntSlider(t("item.maxRendered"), cfg.item.maxRendered, 0, 2048)
+                .setDefaultValue(defaults.item.maxRendered).setTooltip(t("item.maxRendered.tooltip"))
+                .setTextGetter(v -> v == 0 ? t("unlimited") : Component.literal(String.valueOf(v)))
+                .setSaveConsumer(v -> cfg.item.maxRendered = v).build());
+        item.addEntry(e.startBooleanToggle(t("item.groupItems"), cfg.item.groupItems)
+                .setDefaultValue(defaults.item.groupItems).setTooltip(t("item.groupItems.tooltip"))
+                .setSaveConsumer(v -> cfg.item.groupItems = v).build());
+        item.addEntry(e.startIntSlider(t("item.groupDistance"), cfg.item.groupDistance, 1, 4)
+                .setDefaultValue(defaults.item.groupDistance).setTooltip(t("item.groupDistance.tooltip"))
+                .setTextGetter(v -> Component.literal(v + " blocks"))
+                .setSaveConsumer(v -> cfg.item.groupDistance = v).build());
+        item.addEntry(e.startBooleanToggle(t("item.showCountLabel"), cfg.item.showCountLabel)
+                .setDefaultValue(defaults.item.showCountLabel).setTooltip(t("item.showCountLabel.tooltip"))
+                .setSaveConsumer(v -> cfg.item.showCountLabel = v).build());
+        item.addEntry(e.startBooleanToggle(t("item.disableBobbing"), cfg.item.disableBobbing)
+                .setDefaultValue(defaults.item.disableBobbing).setTooltip(t("item.disableBobbing.tooltip"))
+                .setSaveConsumer(v -> cfg.item.disableBobbing = v).build());
+
         // ---- #4 Redstone dust particles ----
         ConfigCategory dust = builder.getOrCreateCategory(t("category.dust"));
         dust.addEntry(e.startBooleanToggle(t("dust.enabled"), cfg.dust.enabled)

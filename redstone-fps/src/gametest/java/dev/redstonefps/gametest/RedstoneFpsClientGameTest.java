@@ -4,6 +4,7 @@ import dev.redstonefps.config.RfConfig;
 import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Stats;
 import dev.redstonefps.core.Stats.Counter;
+import dev.redstonefps.item.ItemEntityLimiter;
 import dev.redstonefps.piston.MovingBlockLimiter;
 import dev.redstonefps.sound.ToggleEffectLimiter;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -125,6 +126,9 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
             if (items < 50) throw new AssertionError("item spammer produced only " + items + " items");
             if (tnt < 10) throw new AssertionError("TNT spammer produced only " + tnt + " primed TNT");
             ctx.takeScreenshot("redstonefps-entity-rigs");
+
+            // ---- #6 item entities (looking at the item spammer) ----
+            testItems(ctx, server);
         }
     }
 
@@ -211,6 +215,96 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
                 p.snapAnimation = false;
             });
         }
+    }
+
+    /** Looks at the item spammer (rig 4) and checks hide-all, grouping, the cap, distance and mod OFF. */
+    private static void testItems(ClientGameTestContext ctx, TestServerContext server) {
+        run(server, List.of("fill 6 -56 -20 10 -56 -16 glass", "tp @a 8 -55 -18 180 30"));
+        ctx.waitTicks(20);
+        RfConfig.Item c = RfConfig.get().item;
+        boolean sHide = c.hideAll, sGroup = c.groupItems, sLabel = c.showCountLabel;
+        int sMax = c.maxRendered, sDist = c.renderDistance;
+        try {
+            // Default: hidden entirely.
+            setItems(ctx, true, true, 0, 64);
+            ctx.waitTicks(50);
+            long[] hidden = itemStats(ctx);
+            int hiddenFrame = maxItemFrame(ctx, 10);
+            LOG.info("RESULT items hidden (default): drawn/s={} hidden/s={} maxPerFrame={}", hidden[0], hidden[1], hiddenFrame);
+            if (hidden[1] == 0 || hiddenFrame != 0) throw new AssertionError("hide-all did not hide item entities");
+
+            // Mod OFF: vanilla draws every item in view.
+            setEnabled(ctx, false);
+            ctx.waitTicks(50);
+            long[] vanilla = itemStats(ctx);
+            int vanillaFrame = maxItemFrame(ctx, 10);
+            setEnabled(ctx, true);
+            LOG.info("RESULT items mod OFF: drawn/s={} maxPerFrame={}", vanilla[0], vanillaFrame);
+            if (vanilla[1] != 0 || vanilla[2] != 0) throw new AssertionError("mod OFF still hid/grouped items");
+
+            // Grouping, no cap.
+            setItems(ctx, false, true, 0, 64);
+            ctx.waitTicks(50);
+            long[] grouped = itemStats(ctx);
+            int groupedFrame = maxItemFrame(ctx, 10);
+            ctx.takeScreenshot("redstonefps-items-grouped");
+            LOG.info("RESULT items grouped: drawn/s={} grouped/s={} maxPerFrame={}", grouped[0], grouped[2], groupedFrame);
+            if (grouped[2] == 0) throw new AssertionError("no items were grouped");
+
+            // Cap of 20 stacks, no grouping.
+            setItems(ctx, false, false, 20, 64);
+            ctx.waitTicks(50);
+            long[] capped = itemStats(ctx);
+            int cappedFrame = maxItemFrame(ctx, 20);
+            LOG.info("RESULT items cap 20: drawn/s={} overLimit/s={} maxPerFrame={}", capped[0], capped[4], cappedFrame);
+            if (capped[4] == 0) throw new AssertionError("item cap never applied");
+            if (cappedFrame > 20) throw new AssertionError("item cap exceeded: " + cappedFrame);
+
+            // Render distance 4 blocks (the droppers are ~12 blocks away).
+            setItems(ctx, false, false, 0, 4);
+            ctx.waitTicks(50);
+            long[] far = itemStats(ctx);
+            LOG.info("RESULT items distance 4: drawn/s={} culledFar/s={}", far[0], far[3]);
+            if (far[3] == 0) throw new AssertionError("item render distance never applied");
+        } finally {
+            ctx.runOnClient(mc -> {
+                RfConfig.Item i = RfConfig.get().item;
+                i.hideAll = sHide;
+                i.groupItems = sGroup;
+                i.showCountLabel = sLabel;
+                i.maxRendered = sMax;
+                i.renderDistance = sDist;
+            });
+        }
+    }
+
+    private static void setItems(ClientGameTestContext ctx, boolean hide, boolean group, int max, int distance) {
+        ctx.runOnClient(mc -> {
+            RfConfig.Item i = RfConfig.get().item;
+            i.hideAll = hide;
+            i.groupItems = group;
+            i.showCountLabel = true;
+            i.maxRendered = max;
+            i.renderDistance = distance;
+        });
+    }
+
+    private static long[] itemStats(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> new long[]{
+                Stats.perSecond(Counter.ITEMS_RENDERED),
+                Stats.perSecond(Counter.ITEMS_HIDDEN),
+                Stats.perSecond(Counter.ITEMS_GROUPED),
+                Stats.perSecond(Counter.ITEMS_CULLED_DISTANCE),
+                Stats.perSecond(Counter.ITEMS_CULLED_LIMIT)});
+    }
+
+    private static int maxItemFrame(ClientGameTestContext ctx, int ticks) {
+        int max = 0;
+        for (int i = 0; i < ticks; i++) {
+            max = Math.max(max, ctx.computeOnClient(mc -> ItemEntityLimiter.lastFrameRendered()));
+            ctx.waitTick();
+        }
+        return max;
     }
 
     /** Builds the note block + trapdoor rig and checks the per-block limit, the per-tick cap and particles. */

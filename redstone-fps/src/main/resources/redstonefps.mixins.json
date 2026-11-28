@@ -8,6 +8,7 @@
     "chunk.ClientLevelMixin",
     "chunk.LevelExtractorMixin",
     "debug.LevelExtractorStatsMixin",
+    "item.LevelExtractorItemMixin",
     "light.ClientChunkCacheMixin",
     "light.ClientLevelLightMixin",
     "light.LevelChunkMixin",
