@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.donutmoney.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["PlayerTabOverlayAccessor"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
