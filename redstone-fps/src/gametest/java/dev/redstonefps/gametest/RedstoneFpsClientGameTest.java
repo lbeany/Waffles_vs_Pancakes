@@ -1,5 +1,7 @@
 package dev.redstonefps.gametest;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.redstonefps.compat.ModMenuIntegration;
 import dev.redstonefps.config.RfConfig;
 import dev.redstonefps.core.Feature;
 import dev.redstonefps.core.Stats;
@@ -62,6 +64,7 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
             for (Feature f : Feature.values()) {
                 if (!f.healthy()) throw new AssertionError("Feature " + f + " broken: " + f.brokenReason());
             }
+            testKeybindConfigScreenAndSaving(ctx);
 
             // The documented rigs must actually run (sampled on the client).
             assertToggles(ctx, new BlockPos(5, -55, 30), BlockStateProperties.POWERED, 10, "clock wall observer");
@@ -219,6 +222,60 @@ public class RedstoneFpsClientGameTest implements FabricClientGameTest {
                 p.snapAnimation = false;
             });
         }
+    }
+
+    /** The A/B key (real key press), the Mod Menu config screen and the JSON config round trip. */
+    private static void testKeybindConfigScreenAndSaving(ClientGameTestContext ctx) {
+        // A/B key: the default binding is "]"; press it through the real input path.
+        boolean before = ctx.computeOnClient(mc -> RfConfig.get().enabled);
+        ctx.getInput().pressKey(InputConstants.KEY_RBRACKET);
+        ctx.waitTicks(2);
+        boolean afterOne = ctx.computeOnClient(mc -> RfConfig.get().enabled);
+        ctx.getInput().pressKey(InputConstants.KEY_RBRACKET);
+        ctx.waitTicks(2);
+        boolean afterTwo = ctx.computeOnClient(mc -> RfConfig.get().enabled);
+        LOG.info("RESULT keybind: {} -> {} -> {}", before, afterOne, afterTwo);
+        if (afterOne == before || afterTwo != before) throw new AssertionError("A/B key did not toggle the mod");
+
+        // Config screen, opened the way Mod Menu opens it.
+        ctx.setScreen(() -> new ModMenuIntegration().getModConfigScreenFactory().create(null));
+        ctx.waitTicks(5);
+        String screen = ctx.computeOnClient(mc -> mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getName());
+        ctx.takeScreenshot("redstonefps-config-screen");
+        LOG.info("RESULT config screen: {}", screen);
+        if (!screen.contains("clothconfig")) throw new AssertionError("Mod Menu did not open the Cloth Config screen: " + screen);
+        ctx.setScreen(() -> null);
+        ctx.waitTicks(2);
+
+        // JSON round trip: change one value in every section, save, reload, compare.
+        ctx.runOnClient(mc -> {
+            RfConfig c = RfConfig.get();
+            int[] old = {c.chunk.minIntervalMs, c.light.delayMs, c.piston.maxRendered, c.sound.minIntervalMs,
+                    c.item.renderDistance, c.tnt.maxPrimedTnt, c.dust.maxPerTick};
+            c.chunk.minIntervalMs = 123;
+            c.light.delayMs = 321;
+            c.piston.maxRendered = 77;
+            c.sound.minIntervalMs = 222;
+            c.item.renderDistance = 21;
+            c.tnt.maxPrimedTnt = 33;
+            c.dust.maxPerTick = 44;
+            RfConfig.save();
+            RfConfig.load();
+            RfConfig r = RfConfig.get();
+            boolean ok = r.chunk.minIntervalMs == 123 && r.light.delayMs == 321 && r.piston.maxRendered == 77
+                    && r.sound.minIntervalMs == 222 && r.item.renderDistance == 21 && r.tnt.maxPrimedTnt == 33
+                    && r.dust.maxPerTick == 44;
+            r.chunk.minIntervalMs = old[0];
+            r.light.delayMs = old[1];
+            r.piston.maxRendered = old[2];
+            r.sound.minIntervalMs = old[3];
+            r.item.renderDistance = old[4];
+            r.tnt.maxPrimedTnt = old[5];
+            r.dust.maxPerTick = old[6];
+            RfConfig.save();
+            if (!ok) throw new AssertionError("config did not survive save + load");
+        });
+        LOG.info("RESULT config save/load: ok");
     }
 
     /**

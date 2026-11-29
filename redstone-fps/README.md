@@ -12,6 +12,15 @@ or packets. It works on any vanilla or modded server, and in singleplayer.
 client: an observer clock wall behind a powered dust field. The sandbox renders on the CPU
 (Vulkan/llvmpipe), so FPS values in the screenshots mean nothing.*
 
+## Download
+
+**Ready-made mod:** [`release/redstone-fps-1.0.0.jar`](release/redstone-fps-1.0.0.jar). Put it in
+`.minecraft/mods` together with **Fabric API** for 26.3 (Fabric Loader ≥ 0.20.1, Java 25).
+Optional: **Mod Menu** + **Cloth Config** for the in-game settings screen, and Sodium.
+
+Defaults to know: dropped items are hidden (#6, rendering only) and everything else is limited
+moderately. Press **`]`** in game to switch the whole mod off and on for comparison.
+
 ## Status
 
 | # | Feature | Status |
@@ -43,7 +52,7 @@ client: an observer clock wall behind a powered dust field. The sandbox renders 
 
 ```sh
 cd redstone-fps
-./gradlew build             # → build/libs/redstone-fps-0.1.0.jar (also runs the unit tests)
+./gradlew build             # → build/libs/redstone-fps-1.0.0.jar (also runs the unit tests)
 ./gradlew runClient         # dev client with Mod Menu + Cloth Config
 ./gradlew runClient -PwithSodium        # same, plus Sodium
 ./gradlew runClientGameTest             # automated in-game test (needs a display or xvfb-run)
