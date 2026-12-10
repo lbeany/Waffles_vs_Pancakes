@@ -21,6 +21,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /** The main tracker: balance chart with payment markers, stats, history and top players. */
@@ -48,9 +49,71 @@ public class TrackerScreen extends Screen {
 
     // ------------------------------------------------------------------ widgets
 
+    // ------------------------------------------------------------------ window geometry
+
+    private static final int TITLE_H = 14;
+    private static final int MIN_W = 330;
+    private static final int MIN_H = 190;
+    private static final int HANDLE = 7;
+
+    /** Window position/size on screen; loaded from and saved to the config. */
+    private int wx;
+    private int wy;
+    private int ww;
+    private int wh;
+
+    private boolean moving;
+    private boolean resizing;
+    private double grabDx;
+    private double grabDy;
+
+    /** Reads the saved window box (or picks a centred default) and keeps it on screen. */
+    private void loadWindow() {
+        ModConfig.WindowBox b = ModConfig.get().trackerWindow;
+        if (b.w <= 0 || b.h <= 0) {
+            ww = Math.min(width - 16, 560);
+            wh = Math.min(height - 16, 320);
+            wx = (width - ww) / 2;
+            wy = (height - wh) / 2;
+        } else {
+            ww = b.w;
+            wh = b.h;
+            wx = b.x;
+            wy = b.y;
+        }
+        clampWindow();
+    }
+
+    private void clampWindow() {
+        ww = Math.clamp(ww, Math.min(MIN_W, width), width);
+        wh = Math.clamp(wh, Math.min(MIN_H, height), height);
+        wx = Math.clamp(wx, 0, width - ww);
+        wy = Math.clamp(wy, 0, height - wh);
+    }
+
+    private void saveWindow() {
+        ModConfig.WindowBox b = ModConfig.get().trackerWindow;
+        b.x = wx;
+        b.y = wy;
+        b.w = ww;
+        b.h = wh;
+        ModConfig.save();
+    }
+
+    // ------------------------------------------------------------------ widgets
+
     @Override
     protected void init() {
-        int x = 8;
+        if (!moving && !resizing) loadWindow();
+        int left = wx + 6;
+        int right = wx + ww - 6;
+        int row1 = wy + TITLE_H + 4;
+        int row2 = row1 + 21;
+
+        addRenderableWidget(Button.builder(Component.literal("×"), b -> onClose())
+                .bounds(wx + ww - 14, wy + 2, 12, 11).build());
+
+        int x = left;
         for (Tab t : Tab.values()) {
             String label = switch (t) {
                 case OVERVIEW -> "Chart";
@@ -62,16 +125,16 @@ public class TrackerScreen extends Screen {
                 tab = t;
                 scroll = 0;
                 rebuildWidgets();
-            }).bounds(x, 18, w, 18).build());
+            }).bounds(x, row1, w, 18).build());
             b.active = tab != t;
             x += w + 2;
         }
         addRenderableWidget(Button.builder(Component.literal("Settings"),
-                b -> minecraft.gui.setScreen(new SettingsScreen(this))).bounds(width - 128, 18, 60, 18).build());
+                b -> minecraft.gui.setScreen(new SettingsScreen(this))).bounds(right - 120, row1, 58, 18).build());
         addRenderableWidget(Button.builder(Component.literal("Edit HUD"),
-                b -> minecraft.gui.setScreen(new HudEditScreen(this))).bounds(width - 66, 18, 58, 18).build());
+                b -> minecraft.gui.setScreen(new HudEditScreen(this))).bounds(right - 58, row1, 58, 18).build());
 
-        int rx = 8;
+        int rx = left;
         for (TimeRange r : TimeRange.values()) {
             Button b = addRenderableWidget(Button.builder(Component.literal(r.label), btn -> {
                 range = r;
@@ -79,13 +142,13 @@ public class TrackerScreen extends Screen {
                 ModConfig.save();
                 scroll = 0;
                 rebuildWidgets();
-            }).bounds(rx, 40, 32, 16).build());
+            }).bounds(rx, row2, 32, 16).build());
             b.active = range != r;
             rx += 34;
         }
 
         if (tab == Tab.HISTORY) {
-            EditBox box = new EditBox(font, rx + 8, 40, Math.min(160, width - rx - 16), 16, Component.literal("Search"));
+            EditBox box = new EditBox(font, rx + 6, row2, Math.max(40, Math.min(160, right - rx - 6)), 16, Component.literal("Search"));
             box.setHint(Component.literal("Search player..."));
             box.setValue(search);
             box.setResponder(s -> {
@@ -97,14 +160,35 @@ public class TrackerScreen extends Screen {
     }
 
     @Override
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        // In game: no full-screen blur, the tracker floats over the world.
+        // Without a world (e.g. opened from Mod Menu) use the normal menu background.
+        if (minecraft.level == null) super.extractBackground(g, mouseX, mouseY, delta);
+    }
+
+    @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        // Window frame + title bar (drawn first so the buttons sit on top)
+        g.fill(wx, wy, wx + ww, wy + wh, 0xE8101018);
+        g.fill(wx, wy, wx + ww, wy + TITLE_H, moving ? 0xFF2A3F66 : 0xFF1E2A44);
+        g.outline(wx, wy, ww, wh, 0xFF505A70);
+        String status = MoneyTracker.isOnDonut() ? "§a● tracking" : "§7○ not on Donut";
+        g.text(font, "§lDonut Money Tracker", wx + 5, wy + 3, 0xFFFFFFFF, true);
+        g.text(font, status, wx + ww - 18 - font.width(status), wy + 3, 0xFFFFFFFF, true);
         super.extractRenderState(g, mouseX, mouseY, delta);
+        // Resize grip
+        int gx = wx + ww;
+        int gy = wy + wh;
+        for (int i = 0; i < 3; i++) g.fill(gx - 3 - i * 2, gy - 2, gx - 2 - i * 2, gy - 1 - 0, 0xFFAAAAAA);
+        for (int i = 0; i < 3; i++) g.fill(gx - 2, gy - 3 - i * 2, gx - 1, gy - 2 - i * 2, 0xFFAAAAAA);
+
         AccountStore store = AccountStore.get();
-        g.text(font, "§lDonut Money Tracker", 8, 6, 0xFFFFFFFF, true);
-        String status = MoneyTracker.isOnDonut() ? "§aTracking on Donut SMP" : "§7Not connected to Donut SMP (not tracking)";
-        g.text(font, status, width - 8 - font.width(status), 6, 0xFFFFFFFF, true);
+        int left = wx + 6;
+        int top = wy + TITLE_H + 46;
+        int innerW = ww - 12;
+        int innerH = wh - (top - wy) - 6;
         if (!store.hasAccount()) {
-            g.centeredText(font, "No data yet. Join Donut SMP to start tracking.", width / 2, height / 2, 0xFFAAAAAA);
+            g.centeredText(font, "No data yet. Join Donut SMP to start tracking.", wx + ww / 2, top + innerH / 2, 0xFFAAAAAA);
             return;
         }
         long now = System.currentTimeMillis();
@@ -112,13 +196,72 @@ public class TrackerScreen extends Screen {
         switch (tab) {
             case OVERVIEW -> {
                 int statsW = 150;
-                drawChart(g, store, inRange, now, 8, 62, width - statsW - 22, height - 70, mouseX, mouseY);
-                drawStats(g, store, inRange, now, width - statsW - 8, 62, statsW);
+                drawChart(g, store, inRange, now, left, top, innerW - statsW - 6, innerH, mouseX, mouseY);
+                drawStats(g, store, inRange, now, left + innerW - statsW, top, statsW);
             }
-            case HISTORY -> drawHistory(g, inRange, 8, 62, width - 16, height - 70);
-            case PLAYERS -> drawPlayers(g, inRange, 8, 62, width - 16);
+            case HISTORY -> drawHistory(g, inRange, left, top, innerW, innerH);
+            case PLAYERS -> drawPlayers(g, inRange, left, top, innerW);
         }
     }
+
+    // ------------------------------------------------------------------ moving / resizing
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() != 0) return false;
+        double mx = event.x();
+        double my = event.y();
+        if (mx >= wx + ww - HANDLE && mx <= wx + ww && my >= wy + wh - HANDLE && my <= wy + wh) {
+            resizing = true;
+            grabDx = wx + ww - mx;
+            grabDy = wy + wh - my;
+            return true;
+        }
+        if (mx >= wx && mx < wx + ww && my >= wy && my < wy + TITLE_H) {
+            if (doubleClick) { // double-click the title bar: back to the default size, centred
+                ModConfig.get().trackerWindow = new ModConfig.WindowBox();
+                loadWindow();
+                saveWindow();
+                rebuildWidgets();
+                return true;
+            }
+            moving = true;
+            grabDx = mx - wx;
+            grabDy = my - wy;
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+        if (moving) {
+            wx = (int) Math.round(event.x() - grabDx);
+            wy = (int) Math.round(event.y() - grabDy);
+        } else if (resizing) {
+            ww = (int) Math.round(event.x() + grabDx) - wx;
+            wh = (int) Math.round(event.y() + grabDy) - wy;
+        } else {
+            return super.mouseDragged(event, dx, dy);
+        }
+        clampWindow();
+        rebuildWidgets();
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (moving || resizing) {
+            moving = false;
+            resizing = false;
+            saveWindow();
+            rebuildWidgets();
+            return true;
+        }
+        return super.mouseReleased(event);
+    }
+
 
     // ------------------------------------------------------------------ chart
 
@@ -363,15 +506,16 @@ public class TrackerScreen extends Screen {
         int cTime = x + 5;
         int cType = x + 92;
         int cPlayer = x + 150;
-        int cAmount = x + Math.max(270, w / 2 + 40);
+        boolean showBal = w >= 420; // narrow window: drop the balance column
         int cBal = x + w - 5;
+        int cAmount = showBal ? x + Math.max(270, w / 2 + 40) : cBal;
         g.text(font, "§7Time", cTime, y + 4, 0xFFFFFFFF, false);
         g.text(font, "§7Type", cType, y + 4, 0xFFFFFFFF, false);
         g.text(font, "§7Player", cPlayer, y + 4, 0xFFFFFFFF, false);
         g.text(font, "§7Amount", cAmount - font.width("Amount"), y + 4, 0xFFFFFFFF, false);
-        g.text(font, "§7Balance after", cBal - font.width("Balance after"), y + 4, 0xFFFFFFFF, false);
+        if (showBal) g.text(font, "§7Balance after", cBal - font.width("Balance after"), y + 4, 0xFFFFFFFF, false);
         g.fill(x + 3, y + 14, x + w - 3, y + 15, GRID);
-        int visible = (h - 20) / ROW_H;
+        int visible = Math.max(1, (h - 32) / ROW_H);
         scroll = Math.clamp(scroll, 0, Math.max(0, rows.size() - visible));
         int ry = y + 18;
         for (int i = scroll; i < rows.size() && i < scroll + visible; i++) {
@@ -384,7 +528,7 @@ public class TrackerScreen extends Screen {
             String amt = (recv ? "+$" : "-$") + Money.format(t.amount);
             g.text(font, amt, cAmount - font.width(amt), ry, recv ? GREEN : RED, false);
             String bal = t.balanceAfter == null ? "—" : "$" + Money.format(t.balanceAfter);
-            g.text(font, bal, cBal - font.width(bal), ry, 0xFFAAAAAA, false);
+            if (showBal) g.text(font, bal, cBal - font.width(bal), ry, 0xFFAAAAAA, false);
             ry += ROW_H;
         }
         String footer = rows.isEmpty() ? "No payments" + (search.isBlank() ? " in this range" : " match \"" + search + "\"")

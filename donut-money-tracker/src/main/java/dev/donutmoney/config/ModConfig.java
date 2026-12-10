@@ -42,8 +42,18 @@ public final class ModConfig {
     public HudWidget trackerWidget = new HudWidget(4, 40, 0x1E3A5F);
     public HudWidget goalWidget = new HudWidget(4, 80, 0x2E7D32);
 
-    // ---- Tracker screen ----
+    // ---- Tracker window ----
     public String chartRange = "DAY";
+    /** Where the tracker window is and how big it is (w/h of 0 = default size, centred). */
+    public WindowBox trackerWindow = new WindowBox();
+
+    /** Position and size of a movable window, in GUI-scaled pixels. */
+    public static class WindowBox {
+        public int x;
+        public int y;
+        public int w;
+        public int h;
+    }
 
     // ---- Server detection: tracking only runs when the server address contains one of these ----
     public List<String> serverAddresses = new ArrayList<>(List.of("donutsmp.net"));
@@ -119,5 +129,6 @@ public final class ModConfig {
         if (balancePatterns == null) balancePatterns = new ArrayList<>(Defaults.BALANCE);
         if (scoreboardPatterns == null) scoreboardPatterns = new ArrayList<>(Defaults.SCOREBOARD);
         if (chartRange == null) chartRange = "DAY";
+        if (trackerWindow == null) trackerWindow = new WindowBox();
     }
 }

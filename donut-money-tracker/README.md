@@ -83,6 +83,17 @@ Optional: `./gradlew test` runs the unit tests for the amount parser and the def
 
 ### Tracker screen
 
+The tracker is a floating window over the game, so it can go anywhere on the screen:
+
+- **Move it**: drag the title bar.
+- **Resize it**: drag the grip in the bottom-right corner (minimum 330×190).
+- **Reset it**: double-click the title bar to go back to the default size, centred.
+- **Close it**: the **×** button or Esc.
+
+Its position and size are saved in `config.json` (`trackerWindow`) and kept between sessions. If
+you change the window size or GUI scale, it's moved back onto the screen automatically. In a
+narrow window, the History tab hides the "Balance after" column.
+
 - **Chart** tab: your balance over time. Green squares are payments you received, red ones are
   payments you sent. Hover one to see the player, amount and time. The active goal is a dashed gold
   line. On the right: total received, total sent and net for the range, plus your balance, the
